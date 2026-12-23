@@ -11,7 +11,7 @@ without drifting beyond [docs/SCOPE.md](docs/SCOPE.md).
 | M1 | Domain, application and flat-file storage | Done | Pure domain models, ports/use cases, `study_data/` adapters |
 | M2 | Ingestion API and decoupled audio CLI | Done | FastAPI REST routes, exports, data contract, ElevenLabs CLI |
 | M3 | Active study web UI | Done | Zero-build Jinja2 UI for 5-step shadowing, cloze, and free recall |
-| M4 | Polish, real-use validation and v0.1.0 | Planned | Prompt templates, architecture docs, 7-day study validation |
+| M4 | Polish, real-use validation and v0.1.0 | In Progress | Prompt templates, architecture docs, 7-day study validation |
 
 ## M0 — Foundations
 
@@ -70,11 +70,11 @@ optional single-container local run support, and real daily study validation.
 
 **Exit criteria:**
 
-- [ ] `prompts/weekly_session.md` and `prompts/anki_cards.md` committed and tested against `POST /api/v1/sessions` with real chatbot outputs.
-- [ ] `README.md` quickstart verified from a clean clone (`make install && make run`).
-- [ ] `docs/ARCHITECTURE.md` documents the Clean Architecture layers and flat-file storage layout.
-- [ ] At least 5 real study sessions completed and logged in `progress.csv`, with friction points recorded before tagging `v0.1.0`.
-- [ ] CI green on `main`; `v0.1.0` tagged.
+- [ ] `prompts/weekly_session.md` and `prompts/anki_cards.md` committed and tested against `POST /api/v1/sessions` with real chatbot outputs. *(Templates committed and embedded JSON examples verified via integration test; manual test with an external chatbot still pending.)*
+- [x] `README.md` quickstart verified from a clean clone (`make install && make run`).
+- [x] `docs/ARCHITECTURE.md` documents the Clean Architecture layers and flat-file storage layout. *(Minimal `Dockerfile` and `compose.yaml` also added as an optional local run path.)*
+- [ ] At least 5 real study sessions completed and logged in `progress.csv`, with friction points recorded before tagging `v0.1.0`. *(Manual human validation pending.)*
+- [ ] CI green on `main`; `v0.1.0` tagged. *(Pending PR promotion and release tag.)*
 
 ## Out-of-Milestone Backlog
 

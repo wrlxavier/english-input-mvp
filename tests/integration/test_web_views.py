@@ -143,3 +143,64 @@ def test_static_assets_are_served(tmp_path: Path) -> None:
     assert "text/css" in css.headers["content-type"]
     assert js.status_code == 200
     assert "javascript" in js.headers["content-type"]
+
+
+def test_study_page_renders_five_steps_and_audio_player(tmp_path: Path) -> None:
+    client = _make_client(tmp_path)
+    client.post(
+        "/api/v1/sessions",
+        data={"payload_json": json.dumps(_sample_payload("study-audio-01"))},
+        files={"audio_file": ("dialogue.mp3", b"ID3fakeaudio", "audio/mpeg")},
+    )
+
+    response = client.get("/study/study-audio-01")
+
+    assert response.status_code == 200
+    body = response.text
+    assert 'id="audio-bar"' in body
+    assert 'src="/api/v1/sessions/study-audio-01/audio"' in body
+    for rate in ("0.75x", "0.9x", "1.0x", "1.15x", "1.25x"):
+        assert rate in body
+    for step in ("cloze", "slash", "mumbling", "parallel", "shadowing"):
+        assert f'data-step="{step}"' in body
+    assert 'id="cloze-check-btn"' in body
+    assert "Maya" in body
+    assert "collaborative" in body
+    assert "Could we push" in body
+
+    # Mumbling and Pure Shadowing panels must not embed transcript text.
+    mumbling_start = body.index('id="panel-mumbling"')
+    parallel_start = body.index('id="panel-parallel"')
+    shadowing_start = body.index('id="panel-shadowing"')
+    script_start = body.index('id="study-session-data"')
+    assert "Could we push" not in body[mumbling_start:parallel_start]
+    assert "Could we push" not in body[shadowing_start:script_start]
+
+
+def test_study_page_hides_audio_player_when_no_audio(tmp_path: Path) -> None:
+    client = _make_client(tmp_path)
+    client.post(
+        "/api/v1/sessions",
+        data={"payload_json": json.dumps(_sample_payload("study-silent-01"))},
+    )
+
+    response = client.get("/study/study-silent-01")
+
+    assert response.status_code == 200
+    assert 'id="audio-bar"' not in response.text
+    assert 'id="session-audio"' not in response.text
+    assert "No audio" in response.text
+
+
+def test_study_page_returns_html_400_and_404_errors(tmp_path: Path) -> None:
+    client = _make_client(tmp_path)
+
+    missing = client.get("/study/does-not-exist")
+    assert missing.status_code == 404
+    assert "text/html" in missing.headers["content-type"]
+    assert "Session not found" in missing.text
+
+    invalid = client.get("/study/..invalid")
+    assert invalid.status_code == 400
+    assert "text/html" in invalid.headers["content-type"]
+    assert "Invalid session ID" in invalid.text

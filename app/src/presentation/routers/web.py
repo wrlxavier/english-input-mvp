@@ -3,12 +3,21 @@
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from application import ListSessionsUseCase
-from presentation.dependencies import get_list_sessions_use_case
+from application import GetSessionUseCase, ListSessionsUseCase
+from domain import InvalidSessionIdError, SessionId, SessionNotFoundError
+from presentation.dependencies import (
+    get_get_session_use_case,
+    get_list_sessions_use_case,
+)
+from presentation.formatting import (
+    extract_cloze_answers,
+    parse_cloze_segments,
+    split_slash_chunks,
+)
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -18,6 +27,10 @@ router = APIRouter(tags=["web"], include_in_schema=False)
 ListSessionsUseCaseDependency = Annotated[
     ListSessionsUseCase,
     Depends(get_list_sessions_use_case),
+]
+GetSessionUseCaseDependency = Annotated[
+    GetSessionUseCase,
+    Depends(get_get_session_use_case),
 ]
 
 
@@ -46,5 +59,86 @@ def import_material_page(request: Request) -> Response:
         name="import.html",
         context={
             "active_nav": "import",
+        },
+    )
+
+
+@router.get("/study/{session_id}", response_class=HTMLResponse)
+def study_session_page(
+    request: Request,
+    session_id: str,
+    use_case: GetSessionUseCaseDependency,
+    imported: int = 0,
+) -> Response:
+    """Render the 5-step shadowing and active reading workspace for a session."""
+    try:
+        validated_id = SessionId.from_string(session_id)
+        session = use_case.execute(validated_id)
+    except InvalidSessionIdError:
+        request.state.error_code = "INVALID_SESSION_ID"
+        return templates.TemplateResponse(
+            request=request,
+            name="error.html",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            context={
+                "active_nav": "sessions",
+                "status_code": status.HTTP_400_BAD_REQUEST,
+                "title": "Invalid session ID",
+                "message": f"'{session_id}' is not a valid session identifier.",
+            },
+        )
+    except SessionNotFoundError:
+        request.state.error_code = "SESSION_NOT_FOUND"
+        return templates.TemplateResponse(
+            request=request,
+            name="error.html",
+            status_code=status.HTTP_404_NOT_FOUND,
+            context={
+                "active_nav": "sessions",
+                "status_code": status.HTTP_404_NOT_FOUND,
+                "title": "Session not found",
+                "message": f"No study session exists with ID '{session_id}'.",
+            },
+        )
+
+    ordered_turns = sorted(session.turns, key=lambda turn: turn.order)
+    turn_views = [
+        {
+            "order": turn.order,
+            "speaker": turn.speaker,
+            "tone_emotion": turn.tone_emotion,
+            "pace": turn.pace,
+            "text": turn.text,
+            "cloze_text": turn.cloze_text,
+            "cloze_segments": parse_cloze_segments(turn.cloze_text),
+            "slash_chunks": split_slash_chunks(turn.slash_reading),
+        }
+        for turn in ordered_turns
+    ]
+    client_turns = [
+        {
+            "order": turn.order,
+            "speaker": turn.speaker,
+            "tone_emotion": turn.tone_emotion,
+            "text": turn.text,
+            "cloze_text": turn.cloze_text,
+            "answers": list(extract_cloze_answers(turn.cloze_text)),
+        }
+        for turn in ordered_turns
+    ]
+
+    return templates.TemplateResponse(
+        request=request,
+        name="study.html",
+        context={
+            "active_nav": "sessions",
+            "session": session,
+            "turn_views": turn_views,
+            "client_payload": {
+                "session_id": session.session_id.value,
+                "has_audio": session.has_audio,
+                "turns": client_turns,
+            },
+            "just_imported": bool(imported),
         },
     )

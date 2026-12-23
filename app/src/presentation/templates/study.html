@@ -1,0 +1,363 @@
+{% extends "base.html" %}
+
+{% set sid = session.session_id.value %}
+
+{% block title %}{{ session.topic }} ({{ sid }}) — English Input{% endblock %}
+
+{% block content %}
+  {% if just_imported %}
+    <div class="feedback feedback-success study-banner" role="status">
+      <p class="feedback-title">Session imported</p>
+      <p class="feedback-detail">
+        Ready to study <strong>{{ session.topic }}</strong>. Start with Step 1 (Diagnostic / Dictation Cloze).
+      </p>
+    </div>
+  {% endif %}
+
+  <section class="page-header study-header">
+    <div>
+      <div class="session-badges header-badges">
+        <span class="mono-id">{{ sid }}</span>
+        <span class="badge badge-level">{{ session.target_level }}</span>
+        {% if session.has_audio %}
+          <span class="badge badge-audio">Audio ready</span>
+        {% else %}
+          <span class="badge badge-muted">No audio</span>
+        {% endif %}
+      </div>
+      <h1 class="page-title">{{ session.topic }}</h1>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-ghost btn-sm" href="/api/v1/export/sessions/{{ sid }}/anki.tsv">
+        Anki TSV
+      </a>
+      <a class="btn btn-ghost btn-sm" href="/api/v1/export/sessions/{{ sid }}/bundle.zip">
+        ZIP
+      </a>
+      <a class="btn btn-secondary btn-sm" href="/">Back to Sessions</a>
+    </div>
+  </section>
+
+  {% if session.has_audio %}
+    <section
+      class="audio-bar"
+      id="audio-bar"
+      aria-label="Session audio player"
+      data-has-audio="true"
+    >
+      <audio
+        id="session-audio"
+        preload="metadata"
+        src="/api/v1/sessions/{{ sid }}/audio"
+      ></audio>
+      <div class="audio-controls">
+        <button
+          id="audio-rewind-btn"
+          type="button"
+          class="btn btn-ghost btn-sm audio-btn"
+          title="Rewind 3 seconds (ArrowLeft)"
+          aria-label="Rewind 3 seconds"
+        >
+          -3s
+        </button>
+        <button
+          id="audio-play-btn"
+          type="button"
+          class="btn btn-primary btn-sm audio-play-btn"
+          title="Play or pause (Space)"
+          aria-label="Play audio"
+        >
+          Play
+        </button>
+        <button
+          id="audio-forward-btn"
+          type="button"
+          class="btn btn-ghost btn-sm audio-btn"
+          title="Forward 3 seconds (ArrowRight)"
+          aria-label="Forward 3 seconds"
+        >
+          +3s
+        </button>
+      </div>
+
+      <div class="audio-progress">
+        <span id="audio-current-time" class="audio-time">0:00</span>
+        <input
+          id="audio-seek"
+          type="range"
+          min="0"
+          max="100"
+          step="0.1"
+          value="0"
+          aria-label="Seek audio position"
+        />
+        <span id="audio-duration" class="audio-time">0:00</span>
+      </div>
+
+      <div class="audio-meta">
+        <label class="speed-label" for="playback-speed">Speed</label>
+        <select id="playback-speed" class="speed-select" aria-label="Playback speed">
+          <option value="0.75">0.75x</option>
+          <option value="0.9">0.9x</option>
+          <option value="1.0" selected>1.0x</option>
+          <option value="1.15">1.15x</option>
+          <option value="1.25">1.25x</option>
+        </select>
+        <span class="shortcut-hint" aria-hidden="true">
+          <kbd>Space</kbd> play · <kbd>←</kbd> -3s · <kbd>→</kbd> +3s
+        </span>
+      </div>
+    </section>
+  {% endif %}
+
+  <section class="workspace-section" id="listening-workspace" aria-label="5-step listening and shadowing">
+    <div class="step-tabs" role="tablist" aria-label="Shadowing protocol steps">
+      <button
+        type="button"
+        role="tab"
+        id="tab-cloze"
+        class="step-tab is-active"
+        aria-selected="true"
+        aria-controls="panel-cloze"
+        data-step="cloze"
+      >
+        <span class="step-num">1</span>
+        <span class="step-name">Dictation Cloze</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        id="tab-slash"
+        class="step-tab"
+        aria-selected="false"
+        aria-controls="panel-slash"
+        data-step="slash"
+      >
+        <span class="step-num">2</span>
+        <span class="step-name">Slash Reading</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        id="tab-mumbling"
+        class="step-tab"
+        aria-selected="false"
+        aria-controls="panel-mumbling"
+        data-step="mumbling"
+      >
+        <span class="step-num">3</span>
+        <span class="step-name">Mumbling</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        id="tab-parallel"
+        class="step-tab"
+        aria-selected="false"
+        aria-controls="panel-parallel"
+        data-step="parallel"
+      >
+        <span class="step-num">4</span>
+        <span class="step-name">Parallel Reading</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        id="tab-shadowing"
+        class="step-tab"
+        aria-selected="false"
+        aria-controls="panel-shadowing"
+        data-step="shadowing"
+      >
+        <span class="step-num">5</span>
+        <span class="step-name">Pure Shadowing</span>
+      </button>
+    </div>
+
+    <div
+      id="panel-cloze"
+      role="tabpanel"
+      aria-labelledby="tab-cloze"
+      class="card step-panel"
+    >
+      <div class="panel-header">
+        <div>
+          <h2>1. Diagnostic / Dictation Cloze</h2>
+          <p class="panel-desc">
+            Listen first and fill in the missing chunks. The exact transcript stays hidden until you check your answers.
+          </p>
+        </div>
+        <div class="panel-actions">
+          <button id="cloze-check-btn" type="button" class="btn btn-primary btn-sm">
+            Check Answers
+          </button>
+          <button id="cloze-reset-btn" type="button" class="btn btn-ghost btn-sm">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <div id="cloze-summary" class="feedback cloze-summary" role="status" hidden></div>
+
+      <ol class="turn-list">
+        {% for turn in turn_views %}
+          <li class="turn-item" data-turn-order="{{ turn.order }}">
+            <div class="turn-meta">
+              <span class="turn-order">#{{ turn.order }}</span>
+              <span class="turn-speaker">{{ turn.speaker }}</span>
+              <span class="tone-cue">{{ turn.tone_emotion }}</span>
+            </div>
+            <p class="turn-text cloze-line">
+              {% for seg in turn.cloze_segments -%}
+                {%- if seg.kind == "blank" -%}
+                  <input
+                    type="text"
+                    class="cloze-input"
+                    data-turn-order="{{ turn.order }}"
+                    data-blank-index="{{ seg.index }}"
+                    style="width: {{ seg.width }}ch"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label="Turn {{ turn.order }} blank {{ seg.index + 1 }}{% if seg.hint %} ({{ seg.hint }}){% endif %}"
+                    {% if seg.hint %}placeholder="{{ seg.hint }}"{% endif %}
+                  />
+                {%- else -%}
+                  {{ seg.value }}
+                {%- endif -%}
+              {%- endfor %}
+            </p>
+            <div
+              class="cloze-diff"
+              id="cloze-diff-{{ turn.order }}"
+              hidden
+            ></div>
+          </li>
+        {% endfor %}
+      </ol>
+    </div>
+
+    <div
+      id="panel-slash"
+      role="tabpanel"
+      aria-labelledby="tab-slash"
+      class="card step-panel"
+      hidden
+    >
+      <div class="panel-header">
+        <div>
+          <h2>2. Slash Reading</h2>
+          <p class="panel-desc">
+            Read each phrase chunk for meaning, rhythm, and natural breath pauses.
+          </p>
+        </div>
+      </div>
+
+      <ol class="turn-list">
+        {% for turn in turn_views %}
+          <li class="turn-item">
+            <div class="turn-meta">
+              <span class="turn-order">#{{ turn.order }}</span>
+              <span class="turn-speaker">{{ turn.speaker }}</span>
+              <span class="tone-cue">{{ turn.tone_emotion }}</span>
+            </div>
+            <p class="turn-text slash-line">
+              {% for chunk in turn.slash_chunks -%}
+                <span class="slash-chunk">{{ chunk }}</span>
+                {%- if not loop.last -%}
+                  <span class="slash-sep" aria-hidden="true">/</span>
+                {%- endif -%}
+              {%- endfor %}
+            </p>
+          </li>
+        {% endfor %}
+      </ol>
+    </div>
+
+    <div
+      id="panel-mumbling"
+      role="tabpanel"
+      aria-labelledby="tab-mumbling"
+      class="card step-panel focus-panel"
+      hidden
+    >
+      <div class="focus-panel-inner">
+        <p class="eyebrow">Transcript Hidden</p>
+        <h2>3. Mumbling</h2>
+        <p class="focus-desc">
+          Close your eyes or look away from the screen. Track the melody, stress, and linked sounds softly without reading any text.
+        </p>
+        <div class="cue-strip" aria-label="Speaker order cues">
+          {% for turn in turn_views %}
+            <span class="cue-pill">
+              <strong>#{{ turn.order }} {{ turn.speaker }}</strong>
+              <span>{{ turn.tone_emotion }}</span>
+            </span>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <div
+      id="panel-parallel"
+      role="tabpanel"
+      aria-labelledby="tab-parallel"
+      class="card step-panel"
+      hidden
+    >
+      <div class="panel-header">
+        <div>
+          <h2>4. Parallel Reading</h2>
+          <p class="panel-desc">
+            Read aloud simultaneously with the audio using the phrase boundaries to match pace and intonation.
+          </p>
+        </div>
+      </div>
+
+      <ol class="turn-list">
+        {% for turn in turn_views %}
+          <li class="turn-item">
+            <div class="turn-meta">
+              <span class="turn-order">#{{ turn.order }}</span>
+              <span class="turn-speaker">{{ turn.speaker }}</span>
+              <span class="tone-cue">{{ turn.tone_emotion }}</span>
+            </div>
+            <p class="turn-text slash-line">
+              {% for chunk in turn.slash_chunks -%}
+                <span class="slash-chunk">{{ chunk }}</span>
+                {%- if not loop.last -%}
+                  <span class="slash-sep" aria-hidden="true">/</span>
+                {%- endif -%}
+              {%- endfor %}
+            </p>
+          </li>
+        {% endfor %}
+      </ol>
+    </div>
+
+    <div
+      id="panel-shadowing"
+      role="tabpanel"
+      aria-labelledby="tab-shadowing"
+      class="card step-panel focus-panel"
+      hidden
+    >
+      <div class="focus-panel-inner">
+        <p class="eyebrow">Transcript Hidden</p>
+        <h2>5. Pure Shadowing</h2>
+        <p class="focus-desc">
+          Audio-only tracking. Speak a split second behind the speaker and aim for <strong>70%–80%</strong> accuracy and smooth flow.
+        </p>
+        <div class="cue-strip" aria-label="Speaker order cues">
+          {% for turn in turn_views %}
+            <span class="cue-pill">
+              <strong>#{{ turn.order }} {{ turn.speaker }}</strong>
+              <span>{{ turn.tone_emotion }}</span>
+            </span>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script type="application/json" id="study-session-data">{{ client_payload | tojson }}</script>
+{% endblock %}

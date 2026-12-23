@@ -118,6 +118,7 @@ make run
 - [docs/SCOPE.md](docs/SCOPE.md) — non-negotiable MVP boundaries and v2 backlog
 - [MILESTONES.md](MILESTONES.md) — M0–M4 status and exit criteria
 - [AGENTS.md](AGENTS.md) — coding-agent instructions and architecture rules
+- [CONTRIBUTING.md](CONTRIBUTING.md) — branching model, local checks, and contribution workflow
 
 ## License
 

@@ -8,7 +8,7 @@ without drifting beyond [docs/SCOPE.md](docs/SCOPE.md).
 | Milestone | Title | Status | Focus |
 | --- | --- | --- | --- |
 | M0 | Foundations | In Progress | Repo skeleton, quality gate, settings, scope guardrails, CI |
-| M1 | Domain, application and flat-file storage | Planned | Pure domain models, ports/use cases, `study_data/` adapters |
+| M1 | Domain, application and flat-file storage | Done | Pure domain models, ports/use cases, `study_data/` adapters |
 | M2 | Ingestion API and decoupled audio CLI | Planned | FastAPI REST routes, exports, data contract, ElevenLabs CLI |
 | M3 | Active study web UI | Planned | Zero-build Jinja2 UI for 5-step shadowing, cloze, and free recall |
 | M4 | Polish, real-use validation and v0.1.0 | Planned | Prompt templates, architecture docs, 7-day study validation |
@@ -32,10 +32,10 @@ writing any HTTP route or HTML template.
 
 **Exit criteria:**
 
-- [ ] Pure Python domain models (`StudySession`, `DialogueTurn`, `AnkiCandidate`, `ProgressEntry`, `RecallNote`) implemented with unit tests on every invariant.
-- [ ] Application ports and use cases (`ImportSession`, `GetSession`, `ListSessions`, `SaveRecallNote`, `LogProgress`, `ExportProgress`, `ExportAnkiTsv`, `ExportSessionZip`) tested with in-memory fakes.
-- [ ] Filesystem adapters persist sessions under `study_data/sessions/<session_id>/` and append safely to `study_data/progress.csv`, verified by integration tests using temporary directories.
-- [ ] Zero database dependencies introduced.
+- [x] Pure Python domain models (`StudySession`, `DialogueTurn`, `AnkiCandidate`, `ProgressEntry`, `RecallNote`) implemented with unit tests on every invariant.
+- [x] Application ports and use cases (`ImportSessionUseCase`, `GetSessionUseCase`, `ListSessionsUseCase`, `SaveRecallNoteUseCase`, `LogProgressUseCase`, `ExportDataUseCase`) tested with in-memory fakes.
+- [x] Filesystem adapters persist sessions under `study_data/sessions/<session_id>/` and append safely to `study_data/progress.csv`, verified by integration tests using temporary directories.
+- [x] Zero database dependencies introduced.
 
 ## M2 — Ingestion API and decoupled audio CLI
 

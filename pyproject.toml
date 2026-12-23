@@ -12,9 +12,70 @@ dependencies = [
 
 [dependency-groups]
 dev = [
+    "mypy>=1.19.1",
+    "pre-commit>=4.5.1",
     "pytest>=9.0.2",
+    "ruff>=0.14.13",
 ]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+src = ["app/src"]
+force-exclude = true
+exclude = [
+    ".venv",
+    "build",
+    "dist",
+    "__pypackages__",
+    "__pycache__",
+    ".git",
+    ".hg",
+    ".mypy_cache",
+    ".tox",
+    "tmp",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # Pyflakes
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "I",   # isort
+    "N",   # pep8-naming
+    "D",   # pydocstyle
+]
+ignore = []
+fixable = ["ALL"]
+unfixable = []
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"app/src/**/__init__.py" = ["D104"]
+"tests/**" = ["D"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+skip-magic-trailing-comma = false
+line-ending = "auto"
+
+[tool.mypy]
+files = ["app/src"]
+strict = true
+warn_unused_configs = true
+plugins = ["pydantic.mypy"]
 
 [tool.pytest.ini_options]
 pythonpath = ["app/src"]
 testpaths = ["tests"]
+addopts = ["--strict-markers"]
+markers = [
+    "unit: fast isolated tests with no external I/O or server dependencies",
+    "integration: tests exercising filesystem persistence, HTTP routes, or multi-component flows",
+]

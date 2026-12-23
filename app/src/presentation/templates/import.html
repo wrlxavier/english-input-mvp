@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+
+{% block title %}Import New Material — English Input{% endblock %}
+
+{% block content %}
+  <section class="page-header">
+    <div>
+      <p class="eyebrow">Ingestion</p>
+      <h1 class="page-title">Import New Material</h1>
+      <p class="page-subtitle">
+        Paste session JSON from your external chatbot workflow and optionally attach an audio file.
+      </p>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-secondary" href="/">Back to Sessions</a>
+    </div>
+  </section>
+
+  <section class="card form-card">
+    <form
+      id="import-session-form"
+      class="stack-form"
+      action="/api/v1/sessions"
+      method="post"
+      enctype="multipart/form-data"
+      novalidate
+    >
+      <div class="field">
+        <label for="payload_json" class="field-label">
+          Session JSON <span class="required-mark" aria-hidden="true">*</span>
+        </label>
+        <p class="field-hint" id="payload_json_hint">
+          Paste the full JSON object. Outer Markdown fences (<code>```json ... ```</code>) are stripped automatically.
+        </p>
+        <textarea
+          id="payload_json"
+          name="payload_json"
+          class="code-textarea"
+          rows="16"
+          spellcheck="false"
+          required
+          aria-describedby="payload_json_hint"
+          placeholder='{
+  "session_id": "2026-W52-D01",
+  "topic": "Negotiating deadlines",
+  "target_level": "B2",
+  "noticing_focus": "Hedging expressions and conditional boundary setting",
+  "turns": [ ... ],
+  "speaking_prompt": "...",
+  "writing_prompt": "...",
+  "wcf_focus": "...",
+  "anki_candidates": [ ... ]
+}'
+        ></textarea>
+      </div>
+
+      <div class="field">
+        <label for="audio_file" class="field-label">
+          Audio file <span class="optional-tag">(optional)</span>
+        </label>
+        <p class="field-hint" id="audio_file_hint">
+          Supported formats: <code>.mp3</code>, <code>.wav</code>, or <code>.m4a</code>.
+        </p>
+        <input
+          id="audio_file"
+          name="audio_file"
+          class="file-input"
+          type="file"
+          accept=".mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/mp4"
+          aria-describedby="audio_file_hint"
+        />
+      </div>
+
+      <div
+        id="import-feedback"
+        class="feedback"
+        role="alert"
+        aria-live="polite"
+        hidden
+      ></div>
+
+      <div class="form-actions">
+        <button id="import-submit-btn" type="submit" class="btn btn-primary">
+          Import Session
+        </button>
+        <a class="btn btn-ghost" href="/">Cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

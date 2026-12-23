@@ -168,13 +168,16 @@ def test_study_page_renders_five_steps_and_audio_player(tmp_path: Path) -> None:
     assert "collaborative" in body
     assert "Could we push" in body
 
-    # Mumbling and Pure Shadowing panels must not embed transcript text.
+    # Mumbling and Pure Shadowing panels must not embed transcript text,
+    # and Active Reading starts hidden so transcript cannot leak passively.
     mumbling_start = body.index('id="panel-mumbling"')
     parallel_start = body.index('id="panel-parallel"')
     shadowing_start = body.index('id="panel-shadowing"')
-    script_start = body.index('id="study-session-data"')
+    reading_start = body.index('id="reading-workspace"')
     assert "Could we push" not in body[mumbling_start:parallel_start]
-    assert "Could we push" not in body[shadowing_start:script_start]
+    assert "Could we push" not in body[shadowing_start:reading_start]
+    reading_tag_end = body.index(">", reading_start)
+    assert "hidden" in body[reading_start:reading_tag_end]
 
 
 def test_study_page_hides_audio_player_when_no_audio(tmp_path: Path) -> None:
@@ -204,3 +207,38 @@ def test_study_page_returns_html_400_and_404_errors(tmp_path: Path) -> None:
     assert invalid.status_code == 400
     assert "text/html" in invalid.headers["content-type"]
     assert "Invalid session ID" in invalid.text
+
+
+def test_study_page_renders_noticing_recall_prompts_and_log_form(
+    tmp_path: Path,
+) -> None:
+    client = _make_client(tmp_path)
+    client.post(
+        "/api/v1/sessions",
+        data={"payload_json": json.dumps(_sample_payload("reading-01"))},
+    )
+    client.post(
+        "/api/v1/sessions/reading-01/recall",
+        json={"content": "Previous saved recall draft"},
+    )
+
+    response = client.get("/study/reading-01")
+
+    assert response.status_code == 200
+    body = response.text
+    assert 'id="noticing-banner"' in body
+    assert "Hedging expressions and conditional boundary setting" in body
+    assert 'id="recall-start-btn"' in body
+    assert 'id="recall-save-btn"' in body
+    assert 'id="recall-textarea"' in body
+    assert "Previous saved recall draft" in body
+    assert "Negotiate a two-day extension on a deliverable." in body
+    assert "Write a 4-sentence Slack update confirming the deadline." in body
+    assert "Modal verbs and first conditional structures" in body
+    assert 'id="progress-log-form"' in body
+    assert 'name="shadowing_pct"' in body
+    assert 'name="listening_gaps"' in body
+    assert 'name="speaking_errors"' in body
+    assert 'name="writing_errors"' in body
+    assert 'name="notes"' in body
+    assert 'id="log-feedback"' in body

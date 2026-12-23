@@ -419,13 +419,238 @@
     resetBtn.addEventListener("click", resetAnswers);
   }
 
+  function initWorkspaceModes() {
+    const modeTabs = Array.from(
+      document.querySelectorAll(".mode-tab[role='tab']")
+    );
+    if (modeTabs.length === 0) return;
+
+    function switchMode(targetId) {
+      for (const tab of modeTabs) {
+        const isSelected = tab.getAttribute("data-mode-target") === targetId;
+        tab.classList.toggle("is-active", isSelected);
+        tab.setAttribute("aria-selected", isSelected ? "true" : "false");
+
+        const panelId = tab.getAttribute("aria-controls");
+        const panel = panelId ? document.getElementById(panelId) : null;
+        if (panel) {
+          panel.hidden = !isSelected;
+        }
+      }
+    }
+
+    for (const tab of modeTabs) {
+      tab.addEventListener("click", () => {
+        const targetId = tab.getAttribute("data-mode-target");
+        if (targetId) switchMode(targetId);
+      });
+    }
+
+    const switchButtons = document.querySelectorAll("[data-switch-mode]");
+    for (const btn of switchButtons) {
+      btn.addEventListener("click", () => {
+        const targetId = btn.getAttribute("data-switch-mode");
+        if (targetId) {
+          switchMode(targetId);
+          const targetEl = document.getElementById(targetId);
+          if (targetEl) {
+            targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        }
+      });
+    }
+  }
+
+  function initFreeRecall(studyData) {
+    if (!studyData || !studyData.session_id) return;
+
+    const layout = document.getElementById("recall-layout");
+    const startBtn = document.getElementById("recall-start-btn");
+    const saveBtn = document.getElementById("recall-save-btn");
+    const editBtn = document.getElementById("recall-edit-btn");
+    const originalWrap = document.querySelector(".recall-original-wrap");
+    const originalList = document.getElementById("recall-original-list");
+    const overlay = document.getElementById("recall-hidden-overlay");
+    const editorPane = document.getElementById("recall-editor-pane");
+    const textarea = document.getElementById("recall-textarea");
+    const feedback = document.getElementById("recall-feedback");
+
+    if (!layout || !startBtn || !saveBtn || !editBtn || !editorPane || !textarea) {
+      return;
+    }
+
+    function setRecallMode(mode) {
+      layout.setAttribute("data-recall-mode", mode);
+
+      const isRecall = mode === "recall";
+      const isCompare = mode === "compare";
+
+      if (originalWrap) {
+        originalWrap.classList.toggle("is-blurred", isRecall);
+      }
+      if (originalList) {
+        originalList.setAttribute("aria-hidden", isRecall ? "true" : "false");
+      }
+      if (overlay) {
+        overlay.hidden = !isRecall;
+      }
+
+      editorPane.hidden = mode === "reading";
+      startBtn.hidden = isRecall || isCompare;
+      saveBtn.hidden = !isRecall;
+      editBtn.hidden = !isCompare;
+    }
+
+    startBtn.addEventListener("click", () => {
+      setRecallMode("recall");
+      if (feedback) feedback.hidden = true;
+      textarea.focus();
+    });
+
+    editBtn.addEventListener("click", () => {
+      setRecallMode("recall");
+      textarea.focus();
+    });
+
+    saveBtn.addEventListener("click", async () => {
+      saveBtn.disabled = true;
+      saveBtn.textContent = "Saving...";
+      if (feedback) feedback.hidden = true;
+
+      try {
+        const endpoint = `/api/v1/sessions/${encodeURIComponent(studyData.session_id)}/recall`;
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content: textarea.value }),
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          showFeedback(
+            feedback,
+            "error",
+            "Could not save recall note",
+            data.detail || "Please try again."
+          );
+          return;
+        }
+
+        setRecallMode("compare");
+        showFeedback(
+          feedback,
+          "success",
+          "Recall note saved to notes.md",
+          "Compare your recall alongside the original text below."
+        );
+      } catch (_err) {
+        showFeedback(
+          feedback,
+          "error",
+          "Network error",
+          "Could not reach the local server while saving notes.md."
+        );
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "Save & Compare";
+      }
+    });
+  }
+
+  function initProgressLogForm(studyData) {
+    if (!studyData || !studyData.session_id) return;
+    const form = document.getElementById("progress-log-form");
+    if (!form) return;
+
+    const scoreInput = document.getElementById("log-shadowing-pct");
+    const submitBtn = document.getElementById("log-submit-btn");
+    const feedback = document.getElementById("log-feedback");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!scoreInput) return;
+
+      const rawScore = scoreInput.value.trim();
+      const score = Number(rawScore);
+      if (rawScore === "" || !Number.isFinite(score) || score < 0 || score > 100) {
+        showFeedback(
+          feedback,
+          "error",
+          "Invalid shadowing percentage",
+          "Enter a number between 0 and 100."
+        );
+        scoreInput.focus();
+        return;
+      }
+
+      const payload = {
+        shadowing_pct: score,
+        structures_seen: form.structures_seen ? form.structures_seen.value.trim() : "",
+        listening_gaps: form.listening_gaps ? form.listening_gaps.value.trim() : "",
+        speaking_errors: form.speaking_errors ? form.speaking_errors.value.trim() : "",
+        writing_errors: form.writing_errors ? form.writing_errors.value.trim() : "",
+        notes: form.notes ? form.notes.value.trim() : "",
+      };
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Saving...";
+      }
+      if (feedback) feedback.hidden = true;
+
+      try {
+        const endpoint = `/api/v1/sessions/${encodeURIComponent(studyData.session_id)}/log`;
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          showFeedback(
+            feedback,
+            "error",
+            "Could not log progress",
+            data.detail || "Check the form fields and try again."
+          );
+          return;
+        }
+
+        if (feedback) {
+          feedback.hidden = false;
+          feedback.className = "feedback feedback-success";
+          feedback.innerHTML =
+            '<p class="feedback-title">Session logged to progress.csv</p>' +
+            `<p class="feedback-detail">${escapeHtml(data.date || "")} · Shadowing: ${escapeHtml(String(data.shadowing_pct))}% · <a href="/api/v1/export/progress.csv">Download progress.csv</a></p>`;
+        }
+        form.reset();
+      } catch (_err) {
+        showFeedback(
+          feedback,
+          "error",
+          "Network error",
+          "Could not reach the local server while saving progress.csv."
+        );
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Save Progress Log";
+        }
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     initImportForm();
     const studyData = readStudyData();
     if (studyData) {
+      initWorkspaceModes();
       initAudioPlayer();
       initStepTabs();
       initClozeWorkspace(studyData);
+      initFreeRecall(studyData);
+      initProgressLogForm(studyData);
     }
   });
 })();

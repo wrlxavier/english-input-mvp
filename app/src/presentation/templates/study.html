@@ -110,7 +110,37 @@
     </section>
   {% endif %}
 
-  <section class="workspace-section" id="listening-workspace" aria-label="5-step listening and shadowing">
+  <div class="mode-switcher" role="tablist" aria-label="Study workspace sections">
+    <button
+      type="button"
+      role="tab"
+      id="mode-tab-listening"
+      class="mode-tab is-active"
+      aria-selected="true"
+      aria-controls="listening-workspace"
+      data-mode-target="listening-workspace"
+    >
+      Blocks 1–2 · Listening &amp; Shadowing
+    </button>
+    <button
+      type="button"
+      role="tab"
+      id="mode-tab-reading"
+      class="mode-tab"
+      aria-selected="false"
+      aria-controls="reading-workspace"
+      data-mode-target="reading-workspace"
+    >
+      Block 3 · Active Reading &amp; Recall
+    </button>
+  </div>
+
+  <section
+    class="workspace-section"
+    id="listening-workspace"
+    role="tabpanel"
+    aria-labelledby="mode-tab-listening"
+  >
     <div class="step-tabs" role="tablist" aria-label="Shadowing protocol steps">
       <button
         type="button"
@@ -355,8 +385,223 @@
             </span>
           {% endfor %}
         </div>
+        <div class="focus-next">
+          <button
+            type="button"
+            class="btn btn-primary"
+            data-switch-mode="reading-workspace"
+          >
+            Continue to Active Reading →
+          </button>
+        </div>
       </div>
     </div>
+  </section>
+
+  <section
+    class="workspace-section"
+    id="reading-workspace"
+    role="tabpanel"
+    aria-labelledby="mode-tab-reading"
+    hidden
+  >
+    <div class="noticing-banner" id="noticing-banner" role="note">
+      <p class="noticing-label">Noticing Focus</p>
+      <p class="noticing-text">{{ session.noticing_focus }}</p>
+    </div>
+
+    <div class="card reading-card">
+      <div class="panel-header">
+        <div>
+          <h2>Active Reading &amp; Closed-Book Free Recall</h2>
+          <p class="panel-desc">
+            Read actively with the noticing focus in mind, then hide the text and reconstruct the ideas from memory.
+          </p>
+        </div>
+        <div class="panel-actions">
+          <button id="recall-start-btn" type="button" class="btn btn-primary btn-sm">
+            Start Free Recall
+          </button>
+          <button id="recall-save-btn" type="button" class="btn btn-primary btn-sm" hidden>
+            Save &amp; Compare
+          </button>
+          <button id="recall-edit-btn" type="button" class="btn btn-ghost btn-sm" hidden>
+            Hide Text Again
+          </button>
+        </div>
+      </div>
+
+      <div
+        id="recall-feedback"
+        class="feedback recall-feedback"
+        role="status"
+        aria-live="polite"
+        hidden
+      ></div>
+
+      <div id="recall-layout" class="recall-layout" data-recall-mode="reading">
+        <div class="recall-pane" id="recall-original-pane">
+          <p class="pane-label">Original Text</p>
+          <div class="recall-original-wrap">
+            <div class="recall-hidden-overlay" id="recall-hidden-overlay" hidden>
+              <span>Text hidden during closed-book recall</span>
+            </div>
+            <ol class="turn-list" id="recall-original-list">
+              {% for turn in turn_views %}
+                <li class="turn-item">
+                  <div class="turn-meta">
+                    <span class="turn-order">#{{ turn.order }}</span>
+                    <span class="turn-speaker">{{ turn.speaker }}</span>
+                    <span class="tone-cue">{{ turn.tone_emotion }}</span>
+                  </div>
+                  <p class="turn-text">{{ turn.text }}</p>
+                </li>
+              {% endfor %}
+            </ol>
+          </div>
+        </div>
+
+        <div class="recall-pane" id="recall-editor-pane" hidden>
+          <label for="recall-textarea" class="pane-label">Your Free Recall (saved to <code>notes.md</code>)</label>
+          <textarea
+            id="recall-textarea"
+            class="text-area recall-textarea"
+            rows="12"
+            placeholder="Write everything you remember from the dialogue without looking back at the original text..."
+          >{{ saved_recall }}</textarea>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="output-prompts-section" aria-label="External output prompts">
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">External Practice</p>
+        <h2>Output Prompts &amp; Feedback Focus</h2>
+      </div>
+      <span class="section-note">Read-only reference — complete outside the app</span>
+    </div>
+
+    <div class="prompt-grid">
+      <article class="card prompt-card">
+        <h3 class="prompt-title">Speaking Prompt</h3>
+        <p class="prompt-body">{{ session.speaking_prompt }}</p>
+      </article>
+      <article class="card prompt-card">
+        <h3 class="prompt-title">Writing Prompt</h3>
+        <p class="prompt-body">{{ session.writing_prompt }}</p>
+      </article>
+      <article class="card prompt-card">
+        <h3 class="prompt-title">WCF Focus</h3>
+        <p class="prompt-body">{{ session.wcf_focus }}</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="card log-card" aria-label="Finish and log session">
+    <div class="panel-header">
+      <div>
+        <p class="eyebrow">Close the Loop</p>
+        <h2>Finish &amp; Log Session</h2>
+        <p class="panel-desc">
+          Append your reflections and shadowing score to <code>progress.csv</code>.
+        </p>
+      </div>
+    </div>
+
+    <form id="progress-log-form" class="log-form" novalidate>
+      <div class="log-grid">
+        <div class="field">
+          <label for="log-shadowing-pct" class="field-label">
+            Shadowing % <span class="required-mark" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="log-shadowing-pct"
+            name="shadowing_pct"
+            type="number"
+            class="text-input"
+            min="0"
+            max="100"
+            step="0.5"
+            required
+            placeholder="e.g. 75"
+          />
+        </div>
+
+        <div class="field">
+          <label for="log-structures-seen" class="field-label">Structures seen</label>
+          <input
+            id="log-structures-seen"
+            name="structures_seen"
+            type="text"
+            class="text-input"
+            placeholder="e.g. push back, as long as"
+          />
+        </div>
+
+        <div class="field">
+          <label for="log-listening-gaps" class="field-label">Listening gaps</label>
+          <input
+            id="log-listening-gaps"
+            name="listening_gaps"
+            type="text"
+            class="text-input"
+            placeholder="Weak forms, linking, missed words"
+          />
+        </div>
+
+        <div class="field">
+          <label for="log-speaking-errors" class="field-label">Recurring speaking errors</label>
+          <input
+            id="log-speaking-errors"
+            name="speaking_errors"
+            type="text"
+            class="text-input"
+            placeholder="Pronunciation, rhythm, grammar slips"
+          />
+        </div>
+
+        <div class="field">
+          <label for="log-writing-errors" class="field-label">Recurring writing errors</label>
+          <input
+            id="log-writing-errors"
+            name="writing_errors"
+            type="text"
+            class="text-input"
+            placeholder="Articles, prepositions, word choice"
+          />
+        </div>
+
+        <div class="field field-full">
+          <label for="log-notes" class="field-label">Session notes</label>
+          <textarea
+            id="log-notes"
+            name="notes"
+            rows="2"
+            class="text-area"
+            placeholder="Quick takeaway for next session"
+          ></textarea>
+        </div>
+      </div>
+
+      <div
+        id="log-feedback"
+        class="feedback"
+        role="status"
+        aria-live="polite"
+        hidden
+      ></div>
+
+      <div class="form-actions">
+        <button id="log-submit-btn" type="submit" class="btn btn-primary">
+          Save Progress Log
+        </button>
+        <a class="btn btn-ghost btn-sm" href="/api/v1/export/progress.csv">
+          Download progress.csv
+        </a>
+      </div>
+    </form>
   </section>
 
   <script type="application/json" id="study-session-data">{{ client_payload | tojson }}</script>

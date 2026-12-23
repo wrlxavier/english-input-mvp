@@ -7,11 +7,12 @@ from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 
-from application import GetSessionUseCase, ListSessionsUseCase
+from application import GetSessionUseCase, ListSessionsUseCase, SessionRepository
 from domain import InvalidSessionIdError, SessionId, SessionNotFoundError
 from presentation.dependencies import (
     get_get_session_use_case,
     get_list_sessions_use_case,
+    get_session_repository,
 )
 from presentation.formatting import (
     extract_cloze_answers,
@@ -31,6 +32,10 @@ ListSessionsUseCaseDependency = Annotated[
 GetSessionUseCaseDependency = Annotated[
     GetSessionUseCase,
     Depends(get_get_session_use_case),
+]
+SessionRepositoryDependency = Annotated[
+    SessionRepository,
+    Depends(get_session_repository),
 ]
 
 
@@ -68,6 +73,7 @@ def study_session_page(
     request: Request,
     session_id: str,
     use_case: GetSessionUseCaseDependency,
+    session_repository: SessionRepositoryDependency,
     imported: int = 0,
 ) -> Response:
     """Render the 5-step shadowing and active reading workspace for a session."""
@@ -127,6 +133,9 @@ def study_session_page(
         for turn in ordered_turns
     ]
 
+    recall_note = session_repository.get_recall_note(validated_id)
+    saved_recall = recall_note.content if recall_note is not None else ""
+
     return templates.TemplateResponse(
         request=request,
         name="study.html",
@@ -134,6 +143,7 @@ def study_session_page(
             "active_nav": "sessions",
             "session": session,
             "turn_views": turn_views,
+            "saved_recall": saved_recall,
             "client_payload": {
                 "session_id": session.session_id.value,
                 "has_audio": session.has_audio,

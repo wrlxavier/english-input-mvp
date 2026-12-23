@@ -4,10 +4,10 @@ Local-first FastAPI MVP for active English study (5-step shadowing, dictation
 cloze, slash reading, noticing, and closed-book free recall) powered by imported
 JSON and optional audio files.
 
-> **Status:** Milestone **M2 (Ingestion API and decoupled audio CLI)** is
-> complete. Domain models, flat-file storage adapters, FastAPI REST/export
-> endpoints, data contracts, and the standalone ElevenLabs audio CLI are in
-> place; the web UI (M3) and prompt/validation polish (M4) come next. See
+> **Status:** Milestones **M1–M3** are complete and **M4 (Polish, real-use
+> validation and v0.1.0)** is in progress. Prompt templates, architecture docs,
+> and optional Docker support are in place; real-use study validation, external
+> chatbot verification, and tagging `v0.1.0` remain. See
 > [MILESTONES.md](MILESTONES.md).
 
 ## Non-Negotiable MVP Boundaries
@@ -15,8 +15,8 @@ JSON and optional audio files.
 To keep the MVP simple, portable, and lock-in free:
 
 - **No LLM API inside the app** — generate material externally with prompt
-  templates and import the resulting JSON. (Optional audio synthesis lives in a
-  standalone CLI script planned for M2.)
+  templates in `prompts/` and import the resulting JSON. (Optional audio
+  synthesis lives in the standalone CLI script `scripts/generate_audio.py`.)
 - **No built-in SRS / Anki scheduler** — export cloze cards as `anki.tsv` for
   direct import into Anki.
 - **Flat-file storage (`study_data/`) only** — sessions, notes, optional audio,
@@ -80,8 +80,37 @@ Start the local FastAPI dev server with:
 make run
 ```
 
-Interactive OpenAPI docs are available at `http://127.0.0.1:8000/docs` and the
-health check at `http://127.0.0.1:8000/health`.
+Interactive OpenAPI docs are available at `http://127.0.0.1:8000/docs`, the
+web UI at `http://127.0.0.1:8000/`, and the health check at
+`http://127.0.0.1:8000/health`.
+
+### Optional Docker Setup
+
+A minimal single-service `Dockerfile` and `compose.yaml` are provided as an
+optional way to run the app locally without managing a Python environment:
+
+```bash
+mkdir -p study_data
+docker compose up --build
+```
+
+The container mounts `./study_data:/app/study_data`, exposes port `8000`
+(override with `PORT=<n>`), and never requires `ELEVENLABS_API_KEY`.
+
+## External LLM Prompt Templates
+
+Generate study material outside the app with the copy-paste templates under
+`prompts/`:
+
+- [prompts/weekly_session.md](prompts/weekly_session.md) — accepts recent
+  `progress.csv` rows plus a target topic and outputs strict JSON matching
+  [docs/CONTRACT.md](docs/CONTRACT.md).
+- [prompts/anki_cards.md](prompts/anki_cards.md) — converts target words or
+  chunks into contextual cloze cards (`anki_candidates`, never isolated
+  translations).
+
+Paste generated JSON directly into `/import` or `POST /api/v1/sessions` (outer
+Markdown fences are stripped automatically).
 
 ## Standalone ElevenLabs Audio CLI
 
@@ -153,6 +182,7 @@ computed `start_sec` and `end_sec` fields back into the session JSON.
 ## Documentation
 
 - [docs/SCOPE.md](docs/SCOPE.md) — non-negotiable MVP boundaries and v2 backlog
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Clean Architecture layers, flat-file storage, and v1 design trade-offs
 - [docs/CONTRACT.md](docs/CONTRACT.md) — frozen `content.json`, `progress.csv`, and export schemas
 - [MILESTONES.md](MILESTONES.md) — M0–M4 status and exit criteria
 - [AGENTS.md](AGENTS.md) — coding-agent instructions and architecture rules

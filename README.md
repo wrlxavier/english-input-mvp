@@ -4,10 +4,11 @@ Local-first FastAPI MVP for active English study (5-step shadowing, dictation
 cloze, slash reading, noticing, and closed-book free recall) powered by imported
 JSON and optional audio files.
 
-> **Status:** Milestone **M0 (Foundations)** is in progress. The Clean
-> Architecture skeleton, quality toolchain, settings, logging, and scope
-> guardrails are in place; domain models, storage adapters, HTTP endpoints, and
-> web UI are scheduled across M1–M4. See [MILESTONES.md](MILESTONES.md).
+> **Status:** Milestone **M2 (Ingestion API and decoupled audio CLI)** is
+> complete. Domain models, flat-file storage adapters, FastAPI REST/export
+> endpoints, data contracts, and the standalone ElevenLabs audio CLI are in
+> place; the web UI (M3) and prompt/validation polish (M4) come next. See
+> [MILESTONES.md](MILESTONES.md).
 
 ## Non-Negotiable MVP Boundaries
 
@@ -73,12 +74,48 @@ make install
 make check
 ```
 
-Once the FastAPI entrypoint (`presentation.main:app`) is wired in M2, start the
-local dev server with:
+Start the local FastAPI dev server with:
 
 ```bash
 make run
 ```
+
+Interactive OpenAPI docs are available at `http://127.0.0.1:8000/docs` and the
+health check at `http://127.0.0.1:8000/health`.
+
+## Standalone ElevenLabs Audio CLI
+
+Audio synthesis is intentionally decoupled from the FastAPI runtime in
+[scripts/generate_audio.py](scripts/generate_audio.py) (requires local `ffmpeg`
+and `ffprobe` on `PATH` and an optional `ELEVENLABS_API_KEY`).
+
+Map `voice_profile` slots from `content.json` either with CLI flags:
+
+```bash
+uv run python scripts/generate_audio.py \
+  study_data/sessions/2026-W52-D01/content.json \
+  study_data/sessions/2026-W52-D01 \
+  --voice-map voice_slot_A=<VOICE_ID_A> \
+  --voice-map voice_slot_B=<VOICE_ID_B> \
+  --pause-sec 0.45 \
+  --write-timestamps
+```
+
+Or via optional environment variables in `.env`:
+
+```bash
+ELEVENLABS_API_KEY=your_api_key
+ELEVENLABS_VOICE_SLOT_A=<VOICE_ID_A>
+ELEVENLABS_VOICE_SLOT_B=<VOICE_ID_B>
+# Optional fallback when a turn omits voice_profile:
+ELEVENLABS_DEFAULT_VOICE_ID=<DEFAULT_VOICE_ID>
+```
+
+Each turn is cached locally as `turn_01.mp3`, `turn_02.mp3`, ... alongside
+`cache_manifest.json` keyed by content hash (text, voice ID, model, and output
+format), so re-running after editing a single turn only re-synthesizes that
+turn before regenerating `audio.mp3`. Pass `--write-timestamps` to save the
+computed `start_sec` and `end_sec` fields back into the session JSON.
 
 ## Development Commands
 
@@ -116,6 +153,7 @@ make run
 ## Documentation
 
 - [docs/SCOPE.md](docs/SCOPE.md) — non-negotiable MVP boundaries and v2 backlog
+- [docs/CONTRACT.md](docs/CONTRACT.md) — frozen `content.json`, `progress.csv`, and export schemas
 - [MILESTONES.md](MILESTONES.md) — M0–M4 status and exit criteria
 - [AGENTS.md](AGENTS.md) — coding-agent instructions and architecture rules
 - [CONTRIBUTING.md](CONTRIBUTING.md) — branching model, local checks, and contribution workflow

@@ -1,1 +1,3 @@
-"""HTTP router definitions for the FastAPI presentation layer."""
+from presentation.routers.api import api_router
+
+__all__ = ["api_router"]

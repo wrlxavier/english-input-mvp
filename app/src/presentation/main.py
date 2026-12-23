@@ -2,10 +2,12 @@
 
 import logging
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from time import perf_counter
 
 from fastapi import FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from domain import DomainError
 from infrastructure.logging import (
@@ -15,9 +17,10 @@ from infrastructure.logging import (
     reset_correlation_id,
     resolve_correlation_id,
 )
-from presentation.routers import api_router
+from presentation.routers import api_router, web_router
 
 logger = logging.getLogger(__name__)
+STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 def _default_error_code(status_code: int) -> str:
@@ -127,6 +130,8 @@ def create_app() -> FastAPI:
         finally:
             reset_correlation_id(request_token)
 
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+    app.include_router(web_router)
     app.include_router(api_router)
     return app
 

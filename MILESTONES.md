@@ -10,7 +10,7 @@ without drifting beyond [docs/SCOPE.md](docs/SCOPE.md).
 | M0 | Foundations | In Progress | Repo skeleton, quality gate, settings, scope guardrails, CI |
 | M1 | Domain, application and flat-file storage | Done | Pure domain models, ports/use cases, `study_data/` adapters |
 | M2 | Ingestion API and decoupled audio CLI | Done | FastAPI REST routes, exports, data contract, ElevenLabs CLI |
-| M3 | Active study web UI | Planned | Zero-build Jinja2 UI for 5-step shadowing, cloze, and free recall |
+| M3 | Active study web UI | Done | Zero-build Jinja2 UI for 5-step shadowing, cloze, and free recall |
 | M4 | Polish, real-use validation and v0.1.0 | Planned | Prompt templates, architecture docs, 7-day study validation |
 
 ## M0 — Foundations
@@ -57,11 +57,11 @@ Build the minimal, distraction-free web interface served directly by FastAPI
 
 **Exit criteria:**
 
-- [ ] Session list + "Import New Material" form (paste JSON + optional audio file) works end to end in the browser.
-- [ ] Listening workspace supports all 5 shadowing stages (diagnostic/dictation cloze, slash reading, mumbling, parallel reading, pure shadowing) with automatic text hide/show rules.
-- [ ] Audio player supports keyboard shortcuts: play/pause (`Space`), rewind 3s (`ArrowLeft`), forward 3s (`ArrowRight`), and playback speed (`0.75x`–`1.25x`).
-- [ ] Active Reading workspace displays the `noticing` banner and hides/blurs the original text while writing closed-book `free recall`.
-- [ ] End-of-session form appends shadowing %, listening gaps, and error notes to `progress.csv`, and export buttons download `progress.csv`, Anki TSV, or session ZIP.
+- [x] Session list + "Import New Material" form (paste JSON + optional audio file) works end to end in the browser.
+- [x] Listening workspace supports all 5 shadowing stages (diagnostic/dictation cloze, slash reading, mumbling, parallel reading, pure shadowing) with automatic text hide/show rules.
+- [x] Audio player supports keyboard shortcuts: play/pause (`Space`), rewind 3s (`ArrowLeft`), forward 3s (`ArrowRight`), and playback speed (`0.75x`–`1.25x`).
+- [x] Active Reading workspace displays the `noticing` banner and hides/blurs the original text while writing closed-book `free recall`.
+- [x] End-of-session form appends shadowing %, listening gaps, and error notes to `progress.csv`, and export buttons download `progress.csv`, Anki TSV, or session ZIP.
 
 ## M4 — Polish, real-use validation and v0.1.0
 

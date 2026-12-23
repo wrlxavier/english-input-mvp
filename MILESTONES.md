@@ -9,7 +9,7 @@ without drifting beyond [docs/SCOPE.md](docs/SCOPE.md).
 | --- | --- | --- | --- |
 | M0 | Foundations | In Progress | Repo skeleton, quality gate, settings, scope guardrails, CI |
 | M1 | Domain, application and flat-file storage | Done | Pure domain models, ports/use cases, `study_data/` adapters |
-| M2 | Ingestion API and decoupled audio CLI | Planned | FastAPI REST routes, exports, data contract, ElevenLabs CLI |
+| M2 | Ingestion API and decoupled audio CLI | Done | FastAPI REST routes, exports, data contract, ElevenLabs CLI |
 | M3 | Active study web UI | Planned | Zero-build Jinja2 UI for 5-step shadowing, cloze, and free recall |
 | M4 | Polish, real-use validation and v0.1.0 | Planned | Prompt templates, architecture docs, 7-day study validation |
 
@@ -45,10 +45,10 @@ logging progress, and exporting data — plus a standalone CLI script under
 
 **Exit criteria:**
 
-- [ ] Endpoints working and covered by integration tests: `GET /health`, `POST /api/v1/sessions`, `GET /api/v1/sessions`, `GET /api/v1/sessions/{id}`, `GET /api/v1/sessions/{id}/audio`, `POST /api/v1/sessions/{id}/recall`, `POST /api/v1/sessions/{id}/log`, and `GET /api/v1/export/{type}`.
-- [ ] `POST /api/v1/sessions` cleanly strips Markdown code fences (```` ```json ````) from pasted chatbot outputs and returns human-readable validation errors.
-- [ ] `scripts/generate_audio.py` generates per-turn cached MP3s and concatenates them into a single `audio.mp3` (with unit tests using a mocked HTTP client).
-- [ ] `docs/CONTRACT.md` documents the exact JSON session schema and `progress.csv` columns.
+- [x] Endpoints working and covered by integration tests: `GET /health`, `POST /api/v1/sessions`, `GET /api/v1/sessions`, `GET /api/v1/sessions/{id}`, `GET /api/v1/sessions/{id}/audio`, `POST /api/v1/sessions/{id}/recall`, `POST /api/v1/sessions/{id}/log`, and `GET /api/v1/export/progress.csv`, `GET /api/v1/export/sessions/{id}/anki.tsv`, `GET /api/v1/export/sessions/{id}/bundle.zip`.
+- [x] `POST /api/v1/sessions` cleanly strips Markdown code fences (```` ```json ````) from pasted chatbot outputs and returns human-readable validation errors.
+- [x] `scripts/generate_audio.py` generates per-turn cached MP3s and concatenates them into a single `audio.mp3` (with unit tests using a mocked HTTP client).
+- [x] `docs/CONTRACT.md` documents the exact JSON session schema and `progress.csv` columns.
 
 ## M3 — Active study web UI
 

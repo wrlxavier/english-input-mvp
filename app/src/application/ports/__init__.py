@@ -1,20 +1,12 @@
 """Abstract ports defining external boundaries for the application layer."""
 
-from application.ports.exporters import AnkiExporter, SessionZipExporter
-from application.ports.repositories import (
-    AudioStorage,
-    ProgressLogRepository,
-    SessionRepository,
-    StoredAudio,
-)
-from application.ports.time import Clock
+from application.ports.audio import AudioSynthesizer
+from application.ports.packaging import BundlePackager
+from application.ports.pdf import PdfRenderer, RenderedStudyPdfs
 
 __all__ = [
-    "AnkiExporter",
-    "AudioStorage",
-    "Clock",
-    "ProgressLogRepository",
-    "SessionRepository",
-    "SessionZipExporter",
-    "StoredAudio",
+    "AudioSynthesizer",
+    "BundlePackager",
+    "PdfRenderer",
+    "RenderedStudyPdfs",
 ]

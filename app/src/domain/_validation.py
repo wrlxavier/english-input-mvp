@@ -1,11 +1,13 @@
 """Internal validation helpers shared across domain entities."""
 
+from domain.errors import InvalidStudyMaterialError
+
 
 def require_non_empty_text(value: str, field_name: str) -> str:
     """Strip surrounding whitespace and reject empty strings."""
     normalized = value.strip()
     if not normalized:
-        raise ValueError(f"{field_name} must not be empty.")
+        raise InvalidStudyMaterialError(f"{field_name} must not be empty.")
     return normalized
 
 

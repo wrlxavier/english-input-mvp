@@ -35,7 +35,7 @@
               {% endif %}
             </div>
             <span class="session-meta-counts">
-              {{ session.turns | length }} turns
+              {{ session.turns | length }} turns · {{ session.anki_candidates | length }} cards
             </span>
           </div>
 
@@ -49,6 +49,12 @@
           <div class="session-card-actions">
             <a class="btn btn-primary btn-sm" href="/study/{{ sid }}">Study</a>
             <div class="export-links">
+              <a
+                class="btn btn-ghost btn-sm"
+                href="/api/v1/export/sessions/{{ sid }}/anki.tsv"
+              >
+                Anki TSV
+              </a>
               <a
                 class="btn btn-ghost btn-sm"
                 href="/api/v1/export/sessions/{{ sid }}/bundle.zip"

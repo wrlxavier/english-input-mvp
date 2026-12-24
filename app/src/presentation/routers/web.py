@@ -167,6 +167,10 @@ def study_session_page(
             "saved_recall": saved_recall,
             "client_payload": {
                 "session_id": session.session_id.value,
+                "topic": session.topic,
+                "target_level": session.target_level,
+                "noticing_focus": session.noticing_focus,
+                "wcf_focus": session.wcf_focus,
                 "has_audio": session.has_audio,
                 "turns": client_turns,
             },

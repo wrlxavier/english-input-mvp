@@ -194,6 +194,12 @@ def test_study_page_renders_five_steps_and_audio_player(tmp_path: Path) -> None:
     for step in ("cloze", "slash", "mumbling", "parallel", "shadowing"):
         assert f'data-step="{step}"' in body
     assert 'id="cloze-check-btn"' in body
+    assert 'id="cloze-copy-eval-btn"' in body
+    copy_btn_start = body.index('id="cloze-copy-eval-btn"')
+    copy_btn_end = body.index(">", copy_btn_start)
+    assert "hidden" in body[copy_btn_start:copy_btn_end]
+    assert "Copy AI Evaluation Prompt" in body
+    assert '"wcf_focus": "Modal verbs and first conditional structures"' in body
     assert "Maya" in body
     assert "collaborative" in body
     assert "Could we push" in body

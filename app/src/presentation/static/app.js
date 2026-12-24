@@ -526,18 +526,94 @@
     }
   }
 
+  function buildEvaluationPrompt(studyData, evaluation) {
+    const lines = [
+      "You are an expert English coach evaluating a learner's active-study session.",
+      "Analyze the dictation cloze results (answer key + learner answers) below and generate concise, ready-to-paste entries for the **Finish & Log Session (Close the Loop)** form in `english-input-mvp`.",
+      "",
+      "### Session Metadata",
+      `- topic: ${studyData.topic || "N/A"}`,
+      `- target_level: ${studyData.target_level || "N/A"}`,
+      `- noticing_focus: ${studyData.noticing_focus || "N/A"}`,
+      `- wcf_focus: ${studyData.wcf_focus || "N/A"}`,
+      "",
+      `### Dictation Cloze Results (${evaluation.correctBlanks} / ${evaluation.totalBlanks} matched — ${evaluation.accuracyPct}%)`,
+    ];
+
+    for (const turnResult of evaluation.turns) {
+      lines.push("");
+      lines.push(
+        `#### Turn #${turnResult.order} — ${turnResult.speaker} (${turnResult.tone_emotion})`
+      );
+      lines.push(`Exact transcript: ${turnResult.text}`);
+      if (turnResult.blanks.length === 0) {
+        lines.push("- No cloze blanks in this turn.");
+      } else {
+        for (const blank of turnResult.blanks) {
+          const shownAnswer = blank.typed === "" ? "(empty)" : `"${blank.typed}"`;
+          const statusLabel =
+            blank.status === "correct"
+              ? "CORRECT"
+              : blank.status === "empty"
+                ? "EMPTY"
+                : "INCORRECT";
+          lines.push(
+            `- Blank ${blank.index + 1}: learner=${shownAnswer} | expected="${blank.expected}" [${statusLabel}]`
+          );
+        }
+      }
+    }
+
+    const recallEl = document.getElementById("recall-textarea");
+    const recallText = recallEl ? recallEl.value.trim() : "";
+    if (recallText) {
+      lines.push("");
+      lines.push("### Learner Free Recall Note (notes.md)");
+      lines.push(recallText);
+    }
+
+    lines.push("");
+    lines.push("### Task");
+    lines.push(
+      "Return ONLY the suggested values for each field below so the learner can copy and paste them directly into the **Finish & Log Session** form (keep each field concise, plain text, no Markdown fences):"
+    );
+    lines.push(
+      "- **Shadowing %**: Suggested baseline number (0–100) based on diagnostic score, plus a brief note reminding the learner to adjust after Step 5 if needed."
+    );
+    lines.push(
+      "- **Structures seen**: Comma-separated key collocations, phrasal verbs, discourse markers, or grammar patterns from the session/blanks."
+    );
+    lines.push(
+      "- **Listening gaps**: Specific connected-speech features, weak forms, linking, or missed chunks inferred from the INCORRECT/EMPTY blanks."
+    );
+    lines.push(
+      "- **Recurring speaking errors**: Likely pronunciation, rhythm, stress, or connected-speech trouble spots to watch for based on the missed chunks (mark clearly as predicted/to confirm if no audio recording was evaluated)."
+    );
+    lines.push(
+      "- **Recurring writing errors**: Spelling, grammar, article, preposition, or word-choice issues observed in the learner's typed answers (and free recall note, if included)."
+    );
+    lines.push(
+      "- **Session notes**: 1–2 concise, actionable takeaways to guide the next session (mentioning what to re-expose next time)."
+    );
+
+    return lines.join("\n");
+  }
+
   function initClozeWorkspace(studyData) {
     if (!studyData || !Array.isArray(studyData.turns)) return;
     const checkBtn = document.getElementById("cloze-check-btn");
     const resetBtn = document.getElementById("cloze-reset-btn");
+    const copyEvalBtn = document.getElementById("cloze-copy-eval-btn");
     const summaryEl = document.getElementById("cloze-summary");
     if (!checkBtn || !resetBtn) return;
 
     const clozePattern = /\{\{c\d+::(.*?)(?:::(.*?))?\}\}/gs;
+    let lastEvaluation = null;
 
     function checkAnswers() {
       let totalBlanks = 0;
       let correctBlanks = 0;
+      const turnEvaluations = [];
 
       for (const turn of studyData.turns) {
         const inputs = Array.from(
@@ -546,6 +622,7 @@
           )
         );
         const userValues = [];
+        const blankEvaluations = [];
 
         inputs.forEach((input, idx) => {
           const expected = (turn.answers && turn.answers[idx]) || "";
@@ -559,6 +636,20 @@
           totalBlanks += 1;
           if (isCorrect) correctBlanks += 1;
           userValues.push(typed);
+          blankEvaluations.push({
+            index: idx,
+            typed,
+            expected,
+            status: isCorrect ? "correct" : typed === "" ? "empty" : "incorrect",
+          });
+        });
+
+        turnEvaluations.push({
+          order: turn.order,
+          speaker: turn.speaker,
+          tone_emotion: turn.tone_emotion,
+          text: turn.text || "",
+          blanks: blankEvaluations,
         });
 
         let blankIdx = 0;
@@ -594,6 +685,18 @@
         }
       }
 
+      const accuracyPct =
+        totalBlanks > 0 ? Math.round((correctBlanks / totalBlanks) * 100) : 100;
+      lastEvaluation = {
+        totalBlanks,
+        correctBlanks,
+        accuracyPct,
+        turns: turnEvaluations,
+      };
+      if (copyEvalBtn) {
+        copyEvalBtn.hidden = false;
+      }
+
       if (summaryEl) {
         const kind =
           totalBlanks > 0 && correctBlanks === totalBlanks
@@ -627,10 +730,32 @@
         summaryEl.hidden = true;
         summaryEl.innerHTML = "";
       }
+      lastEvaluation = null;
+      if (copyEvalBtn) {
+        copyEvalBtn.hidden = true;
+      }
     }
 
     checkBtn.addEventListener("click", checkAnswers);
     resetBtn.addEventListener("click", resetAnswers);
+    if (copyEvalBtn) {
+      copyEvalBtn.addEventListener("click", async () => {
+        if (!lastEvaluation) return;
+        const originalLabel =
+          copyEvalBtn.getAttribute("data-original-label") || copyEvalBtn.textContent;
+        copyEvalBtn.setAttribute("data-original-label", originalLabel);
+        const promptText = buildEvaluationPrompt(studyData, lastEvaluation);
+        try {
+          const ok = await copyTextToClipboard(promptText);
+          copyEvalBtn.textContent = ok ? "Copied!" : "Copy failed";
+        } catch (_err) {
+          copyEvalBtn.textContent = "Copy failed";
+        }
+        window.setTimeout(() => {
+          copyEvalBtn.textContent = originalLabel;
+        }, 1800);
+      });
+    }
   }
 
   function initWorkspaceModes() {

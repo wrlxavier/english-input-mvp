@@ -9,10 +9,10 @@ from domain import AnkiCandidate, RecallNote, StudySession
 
 @runtime_checkable
 class AnkiExporter(Protocol):
-    """Serializes standalone cloze cards for direct Anki import."""
+    """Serializes monolingual contextual flashcards for direct Anki import."""
 
     def export_tsv(self, candidates: Sequence[AnkiCandidate]) -> bytes:
-        """Serialize Anki cards as UTF-8 tab-separated bytes."""
+        """Serialize Anki cards as UTF-8 Basic HTML tab-separated bytes."""
 
     def export_csv(self, candidates: Sequence[AnkiCandidate]) -> bytes:
         """Serialize Anki cards as UTF-8 comma-separated bytes."""

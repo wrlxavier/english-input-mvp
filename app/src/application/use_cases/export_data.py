@@ -63,8 +63,12 @@ class ExportDataUseCase:
             return self.export_progress_csv()
 
         if export_format is ExportFormat.ANKI_TSV:
+            if session_id is not None:
+                return self.export_session_anki_tsv(session_id)
             return self.export_anki_tsv(candidates or ())
         if export_format is ExportFormat.ANKI_CSV:
+            if session_id is not None:
+                return self.export_session_anki_csv(session_id)
             return self.export_anki_csv(candidates or ())
 
         if session_id is None:
@@ -82,11 +86,23 @@ class ExportDataUseCase:
         )
 
     def export_anki_tsv(self, candidates: Sequence[AnkiCandidate]) -> ExportResult:
-        """Export standalone Anki cards as UTF-8 TSV bytes."""
+        """Export standalone Anki cards as UTF-8 Basic HTML TSV bytes."""
         return ExportResult(
             filename="anki.tsv",
             media_type="text/tab-separated-values; charset=utf-8",
             content=self._anki_exporter.export_tsv(candidates),
+        )
+
+    def export_session_anki_tsv(self, session_id: SessionId) -> ExportResult:
+        """Export a session's Anki cards as UTF-8 Basic HTML TSV bytes."""
+        session = self._sessions.get_by_id(session_id)
+        if session is None:
+            raise SessionNotFoundError(session_id.value)
+
+        return ExportResult(
+            filename=f"{session.session_id}-anki.tsv",
+            media_type="text/tab-separated-values; charset=utf-8",
+            content=self._anki_exporter.export_tsv(session.anki_candidates),
         )
 
     def export_anki_csv(self, candidates: Sequence[AnkiCandidate]) -> ExportResult:
@@ -95,6 +111,18 @@ class ExportDataUseCase:
             filename="anki.csv",
             media_type="text/csv; charset=utf-8",
             content=self._anki_exporter.export_csv(candidates),
+        )
+
+    def export_session_anki_csv(self, session_id: SessionId) -> ExportResult:
+        """Export a session's Anki cards as UTF-8 CSV bytes."""
+        session = self._sessions.get_by_id(session_id)
+        if session is None:
+            raise SessionNotFoundError(session_id.value)
+
+        return ExportResult(
+            filename=f"{session.session_id}-anki.csv",
+            media_type="text/csv; charset=utf-8",
+            content=self._anki_exporter.export_csv(session.anki_candidates),
         )
 
     def export_session_zip(self, session_id: SessionId) -> ExportResult:

@@ -10,7 +10,11 @@ from application.errors import AudioConfigurationError, AudioSynthesisError
 from domain import DialogueTurn, StudyMaterial
 from infrastructure.audio import (
     ElevenLabsAudioSynthesizer,
+    filter_voice_settings_for_model,
+    model_supports_audio_tags,
+    prepare_text_for_model,
     resolve_voice_id,
+    synthesize_turn,
 )
 from infrastructure.config.settings import Settings, get_settings
 from infrastructure.logging import REDACTED, configure_logging
@@ -283,3 +287,191 @@ def test_empty_audio_response_raises_synthesis_error() -> None:
 
     with pytest.raises(AudioSynthesisError, match="empty audio payload"):
         synthesizer.synthesize(_monologue_material())
+
+
+@pytest.mark.parametrize(
+    ("model_id", "expected"),
+    [
+        ("eleven_v4", True),
+        (" eleven_v4_turbo ", True),
+        ("ELEVEN_V3", True),
+        ("eleven_v3_conversational", True),
+        ("eleven_multilingual_v2", False),
+        ("eleven_flash_v2_5", False),
+        ("eleven_turbo_v2_5", False),
+        ("unknown_future_model", False),
+    ],
+)
+def test_model_supports_audio_tags_uses_verified_allowlist(
+    model_id: str,
+    expected: bool,
+) -> None:
+    assert model_supports_audio_tags(model_id) is expected
+
+
+def test_prepare_text_and_voice_settings_gating_by_model() -> None:
+    tagged = "[whispers] Come closer... [sighs] we need to talk."
+    assert prepare_text_for_model(tagged, "eleven_v4") == tagged
+    assert prepare_text_for_model(tagged, "eleven_v3") == tagged
+    assert (
+        prepare_text_for_model(tagged, "eleven_multilingual_v2")
+        == "Come closer... we need to talk."
+    )
+    assert (
+        prepare_text_for_model(tagged, "eleven_flash_v2_5")
+        == "Come closer... we need to talk."
+    )
+
+    legacy_overrides = {
+        "stability": 0.4,
+        "similarity_boost": 0.8,
+        "style": 0.25,
+        "speed": 1.1,
+    }
+    assert filter_voice_settings_for_model("eleven_v4", legacy_overrides) == {
+        "stability": 0.4,
+        "similarity_boost": 0.8,
+    }
+    assert filter_voice_settings_for_model("eleven_v4_turbo", legacy_overrides) == {
+        "stability": 0.4,
+        "similarity_boost": 0.8,
+    }
+    assert filter_voice_settings_for_model("eleven_v3", legacy_overrides) == {
+        "stability": 0.5,
+        "similarity_boost": 0.8,
+    }
+    assert filter_voice_settings_for_model(
+        "eleven_v3_conversational",
+        {"stability": 0.2, "speed": 0.9},
+    ) == {"stability": 0.0}
+    assert (
+        filter_voice_settings_for_model("eleven_v3", {"stability": 0.85})["stability"]
+        == 1.0
+    )
+    assert (
+        filter_voice_settings_for_model("eleven_multilingual_v2", legacy_overrides)
+        == legacy_overrides
+    )
+
+
+def test_synthesize_preserves_tags_on_v4_and_filters_unsupported_settings() -> None:
+    settings = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        ELEVENLABS_API_KEY="sk_test_v4",
+        ELEVENLABS_DEFAULT_VOICE_ID="voice-default",
+        ELEVENLABS_STABILITY=0.45,
+        ELEVENLABS_SIMILARITY_BOOST=0.75,
+        ELEVENLABS_STYLE=0.3,
+        ELEVENLABS_SPEED=1.1,
+    )
+    material = StudyMaterial(
+        topic="Expressive test",
+        target_level="B2",
+        turns=(
+            DialogueTurn(
+                order=1,
+                speaker="Maya",
+                text="Come closer, we need to talk.",
+                tts_text="[whispering, tense] Come closer... [sighs] we need to talk.",
+                slash_reading="Come closer, / we need to talk.",
+                cloze_text="{{c1::Come closer}}, we need to talk.",
+            ),
+        ),
+    )
+    client = FakeHttpClient()
+    synthesizer = ElevenLabsAudioSynthesizer.from_settings(settings, http_client=client)
+
+    synthesizer.synthesize(material)
+
+    assert len(client.calls) == 1
+    payload = client.calls[0]["payload"]
+    assert payload["model_id"] == "eleven_v4"
+    assert (
+        payload["text"] == "[whispering, tense] Come closer... [sighs] we need to talk."
+    )
+    assert payload["voice_settings"] == {
+        "stability": 0.45,
+        "similarity_boost": 0.75,
+    }
+
+
+def test_synthesize_strips_tags_for_legacy_model_and_falls_back_to_clean_text() -> None:
+    material = StudyMaterial(
+        topic="Legacy fallback",
+        target_level="B2",
+        turns=(
+            DialogueTurn(
+                order=1,
+                speaker="Maya",
+                text="Hey, wait up!",
+                tts_text="[laughs] Hey, wait up!",
+                slash_reading="Hey, / wait up!",
+                cloze_text="Hey, {{c1::wait up}}!",
+            ),
+            DialogueTurn(
+                order=2,
+                speaker="Liam",
+                text="Actually, I'm ready.",
+                tts_text="[sighs] [clears throat]",
+                slash_reading="Actually, / I'm ready.",
+                cloze_text="Actually, {{c1::I'm ready}}.",
+            ),
+        ),
+    )
+    client = FakeHttpClient()
+    synthesizer = ElevenLabsAudioSynthesizer(
+        api_key="sk_test_legacy",
+        default_voice_id="voice-default",
+        model_id="eleven_multilingual_v2",
+        voice_settings={"stability": 0.4, "speed": 1.05},
+        http_client=client,
+        concat_fn=_fake_concat,
+    )
+
+    synthesizer.synthesize(material)
+
+    assert [call["payload"]["text"] for call in client.calls] == [
+        "Hey, wait up!",
+        "Actually, I'm ready.",
+    ]
+    assert client.calls[0]["payload"]["voice_settings"] == {
+        "stability": 0.4,
+        "speed": 1.05,
+    }
+
+
+def test_synthesize_raises_when_turn_has_no_speakable_text_after_stripping() -> None:
+    material = StudyMaterial(
+        topic="Tag only",
+        target_level="B2",
+        turns=(
+            DialogueTurn(
+                order=1,
+                speaker="Maya",
+                text="[sighs]",
+                slash_reading="[sighs]",
+                cloze_text="[sighs]",
+            ),
+        ),
+    )
+    client = FakeHttpClient()
+    synthesizer = ElevenLabsAudioSynthesizer(
+        api_key="sk_test_legacy",
+        default_voice_id="voice-default",
+        model_id="eleven_flash_v2_5",
+        http_client=client,
+    )
+
+    with pytest.raises(AudioSynthesisError, match="no speakable text"):
+        synthesizer.synthesize(material)
+    assert client.calls == []
+
+    with pytest.raises(AudioSynthesisError, match="empty text"):
+        synthesize_turn(
+            client=client,
+            api_key="sk_test_legacy",
+            voice_id="voice-default",
+            text="[whispers]",
+            model_id="eleven_multilingual_v2",
+            output_format="mp3_44100_128",
+        )

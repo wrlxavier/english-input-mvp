@@ -17,7 +17,7 @@ from typing import Any, Final, Protocol
 
 from application.errors import AudioConfigurationError, AudioSynthesisError
 from application.ports.audio import SynthesizedAudio
-from domain import StudyMaterial
+from domain import StudyMaterial, strip_audio_tags
 from infrastructure.config.settings import (
     DEFAULT_ELEVENLABS_MODEL_ID,
     DEFAULT_ELEVENLABS_OUTPUT_FORMAT,
@@ -28,7 +28,97 @@ from infrastructure.logging import REDACTED
 
 logger = logging.getLogger(__name__)
 
+# Per-turn Text-to-Speech preserves artifacts/audio_parts/turn_XX.mp3,
+# deterministic pause gaps (ELEVENLABS_PAUSE_SEC), and legacy fallback models.
 ELEVENLABS_BASE_URL: Final[str] = "https://api.elevenlabs.io/v1/text-to-speech"
+
+# Verified ElevenLabs model IDs that interpret inline [...] Audio Tags.
+# Models outside this allowlist (e.g. eleven_multilingual_v2,
+# eleven_flash_v2_5, eleven_turbo_v2_5) speak bracketed text literally.
+AUDIO_TAG_SUPPORTED_MODELS: Final[frozenset[str]] = frozenset(
+    {
+        "eleven_v4",
+        "eleven_v4_turbo",
+        "eleven_v3",
+        "eleven_v3_conversational",
+    }
+)
+# Verified v3/v4 voice_settings incompatibilities: style and speed are legacy
+# v2/v2.5 controls; v3 models also restrict stability to discrete presets.
+_UNSUPPORTED_TAG_MODEL_VOICE_SETTINGS: Final[frozenset[str]] = frozenset(
+    {
+        "style",
+        "speed",
+    }
+)
+_DISCRETE_STABILITY_MODELS: Final[frozenset[str]] = frozenset(
+    {
+        "eleven_v3",
+        "eleven_v3_conversational",
+    }
+)
+_DISCRETE_STABILITY_VALUES: Final[tuple[float, float, float]] = (0.0, 0.5, 1.0)
+
+
+def model_supports_audio_tags(model_id: str) -> bool:
+    """Return whether ``model_id`` supports ElevenLabs inline Audio Tags."""
+    return model_id.strip().lower() in AUDIO_TAG_SUPPORTED_MODELS
+
+
+def prepare_text_for_model(text: str, model_id: str) -> str:
+    """Preserve inline Audio Tags for capable models; strip them otherwise."""
+    if model_supports_audio_tags(model_id):
+        return text.strip()
+    return strip_audio_tags(text)
+
+
+def filter_voice_settings_for_model(
+    model_id: str,
+    voice_settings: Mapping[str, float] | None,
+) -> dict[str, float]:
+    """Return model-compatible ``voice_settings`` overrides.
+
+    For Audio-Tag-capable models (``eleven_v4*``, ``eleven_v3*``), removes
+    unsupported ``style`` and ``speed`` keys so legacy ``.env`` settings do not
+    cause HTTP 400/422 errors. For ``eleven_v3*``, snaps continuous
+    ``stability`` values to the nearest discrete preset (``0.0``, ``0.5``, or
+    ``1.0``).
+    """
+    if not voice_settings:
+        return {}
+
+    normalized_model = model_id.strip().lower()
+    if not model_supports_audio_tags(normalized_model):
+        return dict(voice_settings)
+
+    filtered: dict[str, float] = {}
+    ignored_keys: list[str] = []
+    for key, value in voice_settings.items():
+        if key in _UNSUPPORTED_TAG_MODEL_VOICE_SETTINGS:
+            ignored_keys.append(key)
+            continue
+        filtered[key] = value
+
+    if ignored_keys:
+        logger.warning(
+            "Ignoring unsupported voice_settings keys for model "
+            f"'{model_id}': {', '.join(sorted(ignored_keys))}"
+        )
+
+    if normalized_model in _DISCRETE_STABILITY_MODELS and "stability" in filtered:
+        raw_stability = filtered["stability"]
+        snapped = min(
+            _DISCRETE_STABILITY_VALUES,
+            key=lambda candidate: (abs(raw_stability - candidate), candidate),
+        )
+        if snapped != raw_stability:
+            logger.warning(
+                f"Snapping stability from {raw_stability} to discrete preset "
+                f"{snapped} for model '{model_id}'"
+            )
+            filtered["stability"] = snapped
+
+    return filtered
 
 
 def redact_secret(text: str, secret: str) -> str:
@@ -151,6 +241,13 @@ def synthesize_turn(
     voice_settings: Mapping[str, float] | None = None,
 ) -> bytes:
     """Call ElevenLabs text-to-speech endpoint for a single turn."""
+    prepared_text = prepare_text_for_model(text, model_id)
+    if not prepared_text:
+        raise AudioSynthesisError(
+            "Cannot synthesize empty text after stripping Audio Tags."
+        )
+
+    effective_voice_settings = filter_voice_settings_for_model(model_id, voice_settings)
     encoded_voice = urllib.parse.quote(voice_id, safe="")
     query = urllib.parse.urlencode({"output_format": output_format})
     url = f"{ELEVENLABS_BASE_URL}/{encoded_voice}?{query}"
@@ -160,11 +257,11 @@ def synthesize_turn(
         "Accept": "audio/mpeg",
     }
     payload: dict[str, Any] = {
-        "text": text,
+        "text": prepared_text,
         "model_id": model_id,
     }
-    if voice_settings:
-        payload["voice_settings"] = dict(voice_settings)
+    if effective_voice_settings:
+        payload["voice_settings"] = effective_voice_settings
     try:
         audio_bytes = client.post_json(url, headers=headers, payload=payload)
     except AudioSynthesisError as error:
@@ -353,10 +450,11 @@ class ElevenLabsAudioSynthesizer:
             raise AudioConfigurationError("ELEVENLABS_PAUSE_SEC must be non-negative.")
 
         ordered_turns = material.ordered_turns
+        supports_audio_tags = model_supports_audio_tags(self._model_id)
         logger.info(
             "Synthesizing study material audio "
             f"(turns={len(ordered_turns)}, model={self._model_id}, "
-            f"format={self._output_format})"
+            f"format={self._output_format}, audio_tags={supports_audio_tags})"
         )
 
         with tempfile.TemporaryDirectory(prefix="study_audio_") as tmp_dir_raw:
@@ -370,11 +468,19 @@ class ElevenLabsAudioSynthesizer:
                     voice_map=self._voice_map,
                     default_voice_id=self._default_voice_id,
                 )
+                prepared_text = prepare_text_for_model(turn.audio_text, self._model_id)
+                if not prepared_text and turn.tts_text is not None:
+                    prepared_text = prepare_text_for_model(turn.text, self._model_id)
+                if not prepared_text:
+                    raise AudioSynthesisError(
+                        f"Turn {turn.order} has no speakable text remaining "
+                        "after stripping Audio Tags."
+                    )
                 audio_bytes = synthesize_turn(
                     client=self._http_client,
                     api_key=self._api_key,
                     voice_id=voice_id,
-                    text=turn.text,
+                    text=prepared_text,
                     model_id=self._model_id,
                     output_format=self._output_format,
                     voice_settings=self._voice_settings,

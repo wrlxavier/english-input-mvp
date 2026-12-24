@@ -6,7 +6,8 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEVELOPMENT_ENVS: frozenset[str] = frozenset({"dev", "development", "local"})
-DEFAULT_ELEVENLABS_MODEL_ID = "eleven_multilingual_v2"
+# Default to eleven_v4 for expressive inline Audio Tags and high voice fidelity.
+DEFAULT_ELEVENLABS_MODEL_ID = "eleven_v4"
 DEFAULT_ELEVENLABS_OUTPUT_FORMAT = "mp3_44100_128"
 DEFAULT_ELEVENLABS_PAUSE_SEC = 0.45
 

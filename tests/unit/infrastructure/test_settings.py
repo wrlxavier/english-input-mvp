@@ -55,6 +55,7 @@ def test_settings_defaults_allow_stateless_boot_without_api_key(
     assert settings.elevenlabs_voice_slot_d is None
     assert settings.elevenlabs_default_voice_id is None
     assert settings.elevenlabs_model_id == DEFAULT_ELEVENLABS_MODEL_ID
+    assert DEFAULT_ELEVENLABS_MODEL_ID == "eleven_v4"
     assert settings.elevenlabs_output_format == DEFAULT_ELEVENLABS_OUTPUT_FORMAT
     assert settings.elevenlabs_pause_sec == DEFAULT_ELEVENLABS_PAUSE_SEC
     assert settings.elevenlabs_voice_map() == {}

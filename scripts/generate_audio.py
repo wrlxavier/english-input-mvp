@@ -68,6 +68,7 @@ def load_material_from_json(material_json_path: Path) -> StudyMaterial:
             tone_emotion=item.get("tone_emotion"),
             pace=item.get("pace"),
             voice_profile=item.get("voice_profile"),
+            tts_text=item.get("tts_text"),
         )
         for item in raw_turns
     )

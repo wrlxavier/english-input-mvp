@@ -91,6 +91,7 @@ def test_cli_wrapper_delegates_to_adapter_and_writes_output(
                         "order": 1,
                         "speaker": "Maya",
                         "text": "Could we push it back?",
+                        "tts_text": "[hesitant] Could we push it back?",
                         "slash_reading": "Could we / push it back?",
                         "cloze_text": "Could we {{c1::push it back}}?",
                         "voice_profile": "voice_slot_A",
@@ -99,6 +100,7 @@ def test_cli_wrapper_delegates_to_adapter_and_writes_output(
                         "order": 2,
                         "speaker": "Liam",
                         "text": "Works for me.",
+                        "tts_text": "[warmly] Works for me.",
                         "slash_reading": "Works / for me.",
                         "cloze_text": "{{c1::Works}} for me.",
                         "voice_profile": "voice_slot_B",
@@ -127,7 +129,27 @@ def test_cli_wrapper_delegates_to_adapter_and_writes_output(
 
     assert exit_code == 0
     assert output_path.read_bytes() == (
-        b"PAUSE=0.3:MP3:Could we push it back?|MP3:Works for me."
+        b"PAUSE=0.3:MP3:[hesitant] Could we push it back?|MP3:[warmly] Works for me."
     )
+    assert client.calls[0]["payload"]["model_id"] == "eleven_v4"
     assert "/override-voice-a?" in client.calls[0]["url"]
     assert "/env-voice-b?" in client.calls[1]["url"]
+
+    legacy_client = FakeHttpClient()
+    legacy_exit_code = generate_audio.main(
+        [
+            str(material_path),
+            str(tmp_path / "legacy.mp3"),
+            "--env-file",
+            str(env_file),
+            "--model-id",
+            "eleven_multilingual_v2",
+        ],
+        http_client=legacy_client,
+        concat_fn=_fake_concat,
+    )
+    assert legacy_exit_code == 0
+    assert [call["payload"]["text"] for call in legacy_client.calls] == [
+        "Could we push it back?",
+        "Works for me.",
+    ]

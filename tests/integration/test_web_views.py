@@ -131,6 +131,13 @@ def test_prompts_page_renders_prompt_builder_fields_and_templates(
     assert 'href="/prompts"' in body
     assert 'id="weekly-prompt-form"' in body
     assert 'id="anki-prompt-form"' in body
+    anki_panel_start = body.index('id="prompt-panel-anki"')
+    anki_panel_tag_end = body.index(">", anki_panel_start)
+    assert "hidden" in body[anki_panel_start:anki_panel_tag_end]
+
+    css_body = client.get("/static/styles.css").text
+    assert "[hidden]" in css_body
+    assert "display: none !important" in css_body
     assert 'name="session_id"' in body
     assert 'name="topic"' in body
     assert 'name="target_level"' in body

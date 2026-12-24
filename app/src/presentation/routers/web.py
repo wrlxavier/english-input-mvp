@@ -7,7 +7,11 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.templating import Jinja2Templates
 
 from presentation.dependencies import SettingsDependency
-from presentation.prompt_templates import load_study_material_template
+from presentation.prompt_templates import (
+    EXPRESSIVE_AUDIO_DISABLED_INSTRUCTION,
+    EXPRESSIVE_AUDIO_ENABLED_INSTRUCTION,
+    load_study_material_template,
+)
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -31,6 +35,9 @@ def material_generator_page(
                 "template": template_text,
                 "default_speakers_count": 2,
                 "default_turns_count": 8,
+                "default_expressive_audio": True,
+                "audio_direction_enabled": EXPRESSIVE_AUDIO_ENABLED_INSTRUCTION,
+                "audio_direction_disabled": EXPRESSIVE_AUDIO_DISABLED_INSTRUCTION,
             },
         },
     )

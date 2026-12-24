@@ -4,6 +4,7 @@ import io
 import json
 import re
 import zipfile
+import zlib
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,7 @@ from application import (
     MATERIAL_JSON_FILENAME,
     SynthesizedAudio,
 )
-from domain import StudyMaterial
+from domain import StudyMaterial, contains_audio_tags
 from presentation.dependencies import get_audio_synthesizer
 from presentation.main import create_app
 
@@ -27,6 +28,17 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 STUDY_MATERIAL_PROMPT_PATH = REPO_ROOT / "prompts" / "study_material.md"
 
 _JSON_FENCE_RE = re.compile(r"```json\s*(.*?)\s*```", re.DOTALL)
+_PDF_STREAM_RE = re.compile(rb"stream\r?\n(.*?)\r?\nendstream", re.DOTALL)
+
+
+def _extract_pdf_text(pdf_bytes: bytes) -> str:
+    chunks: list[str] = []
+    for match in _PDF_STREAM_RE.finditer(pdf_bytes):
+        try:
+            chunks.append(zlib.decompress(match.group(1)).decode("latin-1", "replace"))
+        except zlib.error:
+            continue
+    return "\n".join(chunks)
 
 
 class FakeAudioSynthesizer:
@@ -53,6 +65,10 @@ def test_study_material_prompt_example_generates_valid_zip_bundle() -> None:
     allowed_slots = {"voice_slot_A", "voice_slot_B", "voice_slot_C", "voice_slot_D"}
     for turn in example_data["turns"]:
         assert turn["voice_profile"] in allowed_slots
+        assert contains_audio_tags(turn["tts_text"]) is True
+        assert contains_audio_tags(turn["text"]) is False
+        assert contains_audio_tags(turn["slash_reading"]) is False
+        assert contains_audio_tags(turn["cloze_text"]) is False
 
     fenced_payload = f"```json\n{raw_json}\n```"
     app = create_app()
@@ -77,7 +93,14 @@ def test_study_material_prompt_example_generates_valid_zip_bundle() -> None:
             f"{AUDIO_PARTS_DIR}/turn_03.mp3",
         ]
         assert archive.read(AUDIO_FILENAME) == b"MP3:3"
-        assert archive.read(CLOZE_PDF_FILENAME).startswith(b"%PDF-")
-        assert archive.read(FULL_TEXT_PDF_FILENAME).startswith(b"%PDF-")
+        cloze_pdf = archive.read(CLOZE_PDF_FILENAME)
+        full_pdf = archive.read(FULL_TEXT_PDF_FILENAME)
+        assert cloze_pdf.startswith(b"%PDF-")
+        assert full_pdf.startswith(b"%PDF-")
+        for pdf_text in (_extract_pdf_text(cloze_pdf), _extract_pdf_text(full_pdf)):
+            assert "[slightly hesitant]" not in pdf_text
+            assert "[sighs]" not in pdf_text
+            assert "[calm, reassuring]" not in pdf_text
+            assert "[relieved, slight chuckle]" not in pdf_text
         assert json.loads(archive.read(MATERIAL_JSON_FILENAME)) == example_data
         assert archive.read(f"{AUDIO_PARTS_DIR}/turn_01.mp3") == b"PART:1"

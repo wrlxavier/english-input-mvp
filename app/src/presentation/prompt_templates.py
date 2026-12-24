@@ -14,6 +14,21 @@ VOICE_SLOT_DESCRIPTIONS: tuple[str, ...] = (
     "voice_slot_D (female, mature adult, 40s-50s+)",
 )
 
+EXPRESSIVE_AUDIO_ENABLED_INSTRUCTION = """Enabled — populate `tts_text` for every turn with ElevenLabs inline Audio Tags:
+  - Keep `text`, `slash_reading`, `cloze_text`, `topic`, `noticing_focus`, `speaker`, `tone_emotion`, and `pace` completely FREE of `[...]` Audio Tags and SSML markup.
+  - Set `tts_text` to the EXACT same spoken words as `text`, adding natural inline square-bracket cues (`[...]`) immediately before the words they affect.
+  - Categories: emotions (`[excited]`, `[anxious]`, `[tired]`, `[curious]`, `[mad]`, `[thoughtful]`, `[skeptical]`), delivery/volume (`[whispers]`, `[shouts]`, `[softly]`, `[quietly]`), pacing (`[slowly]`, `[rushed]`, `[drawn out]`; use `[pause]` sparingly and prefer `...` or `—`), human reactions (`[laughs]`, `[sighs]`, `[gasps]`, `[clears throat]`, `[stammers]`), and layered free-form cues (`[whispering, tense]`, `[starting calm, then losing patience]`).
+  - Tone persists across following words in the same turn until overridden by a new tag.
+  - NEVER put spoken words inside brackets: write `[whispers] Come closer.` (NOT `[whispers come closer]`, which skips speaking those words).
+  - NEVER use SSML tags (such as `<break time="1s"/>`); use punctuation (`...`, `—`, `ALL CAPS` for stress) alongside Audio Tags.
+  - Exercise restraint: use tags purposefully and sparingly (typically 1–2 natural cues per turn where contextually fitting, not on every phrase)."""  # noqa: E501
+
+EXPRESSIVE_AUDIO_DISABLED_INSTRUCTION = (
+    "Disabled — omit `tts_text` (or set it to `null`). Do NOT include any "
+    "square-bracket `[...]` Audio Tags or SSML tags anywhere in the JSON; "
+    "rely only on natural punctuation (`...`, `—`, commas) for phrasing."
+)
+
 _TEXT_FENCE_RE = re.compile(r"```text\s*(.*?)\s*```", re.DOTALL)
 
 
@@ -73,6 +88,15 @@ def format_speaker_slots(speakers_count: int) -> str:
     )
 
 
+def format_audio_direction(*, expressive_audio: bool = True) -> str:
+    """Return ElevenLabs Audio Tags guidance for the external LLM prompt."""
+    return (
+        EXPRESSIVE_AUDIO_ENABLED_INSTRUCTION
+        if expressive_audio
+        else EXPRESSIVE_AUDIO_DISABLED_INSTRUCTION
+    )
+
+
 def build_study_material_prompt(
     *,
     topic: str,
@@ -80,6 +104,7 @@ def build_study_material_prompt(
     speakers_count: int = 2,
     turns_count: int = 8,
     noticing_focus: str | None = None,
+    expressive_audio: bool = True,
     extra_instructions: str | None = None,
     prompts_dir: Path | None = None,
 ) -> str:
@@ -91,6 +116,8 @@ def build_study_material_prompt(
         speakers_count: Number of distinct speakers (``1`` to ``4``).
         turns_count: Desired number of spoken turns.
         noticing_focus: Optional grammar, discourse, or connected-speech focus.
+        expressive_audio: Whether to instruct the LLM to include ElevenLabs
+            inline Audio Tags in ``tts_text``.
         extra_instructions: Optional free-text instructions.
         prompts_dir: Optional directory override for unit testing.
 
@@ -132,5 +159,9 @@ def build_study_material_prompt(
         .replace("{{TURN_COUNT}}", str(turns_count))
         .replace("{{NOTICING_FOCUS}}", focus)
         .replace("{{SPEAKER_SLOTS}}", format_speaker_slots(speakers_count))
+        .replace(
+            "{{AUDIO_DIRECTION}}",
+            format_audio_direction(expressive_audio=expressive_audio),
+        )
         .replace("{{EXTRA_INSTRUCTIONS}}", extra)
     )

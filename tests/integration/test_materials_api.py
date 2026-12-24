@@ -279,3 +279,30 @@ def test_removed_legacy_api_routes_return_404(method: str, path: str) -> None:
     client = _make_client()
     response = client.request(method, path)
     assert response.status_code == 404
+
+
+def test_generate_bundle_accepts_tts_text_and_remains_backward_compatible() -> None:
+    fake_audio = FakeAudioSynthesizer()
+    client = _make_client(fake_audio)
+
+    expressive_payload = _sample_payload()
+    expressive_payload["turns"][0]["tts_text"] = (
+        "[slightly hesitant] Could we push the demo back to Friday?"
+    )
+    expressive_resp = client.post(
+        "/api/v1/materials/generate",
+        json=expressive_payload,
+    )
+    assert expressive_resp.status_code == 200
+    assert (
+        fake_audio.calls[0].ordered_turns[0].tts_text
+        == "[slightly hesitant] Could we push the demo back to Friday?"
+    )
+    assert fake_audio.calls[0].ordered_turns[1].tts_text is None
+
+    legacy_resp = client.post(
+        "/api/v1/materials/generate",
+        json=_sample_payload(),
+    )
+    assert legacy_resp.status_code == 200
+    assert fake_audio.calls[1].ordered_turns[0].tts_text is None

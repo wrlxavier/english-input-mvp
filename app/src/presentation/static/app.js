@@ -72,6 +72,7 @@
     const speakersInput = document.getElementById("pb-speakers-count");
     const turnsInput = document.getElementById("pb-turns-count");
     const noticingInput = document.getElementById("pb-noticing-focus");
+    const expressiveInput = document.getElementById("pb-expressive-audio");
     const extraInput = document.getElementById("pb-extra-instructions");
     const preview = document.getElementById("pb-preview");
 
@@ -85,6 +86,7 @@
         speakers_count: Math.min(Math.max(rawSpeakers || 2, 1), 4),
         turns_count: Math.max(rawTurns || 8, 1),
         noticing_focus: noticingInput && noticingInput.value.trim() ? noticingInput.value.trim() : null,
+        expressive_audio: expressiveInput ? Boolean(expressiveInput.checked) : true,
         extra_instructions: extraInput && extraInput.value.trim() ? extraInput.value.trim() : null,
       },
       generatedPrompt: preview ? preview.value : "",
@@ -172,6 +174,7 @@
     const speakersInput = document.getElementById("pb-speakers-count");
     const turnsInput = document.getElementById("pb-turns-count");
     const noticingInput = document.getElementById("pb-noticing-focus");
+    const expressiveInput = document.getElementById("pb-expressive-audio");
     const extraInput = document.getElementById("pb-extra-instructions");
     const preview = document.getElementById("pb-preview");
     const copyBtn = document.getElementById("pb-copy-btn");
@@ -203,6 +206,12 @@
       const noticingFocus =
         (noticingInput && noticingInput.value.trim()) ||
         "Choose a high-value feature for this topic and level.";
+      const expressiveAudio = expressiveInput
+        ? Boolean(expressiveInput.checked)
+        : Boolean(data.default_expressive_audio !== false);
+      const audioDirection = expressiveAudio
+        ? String(data.audio_direction_enabled || "")
+        : String(data.audio_direction_disabled || "");
       const extraInstructions =
         (extraInput && extraInput.value.trim()) || "None.";
 
@@ -213,6 +222,7 @@
         "{{TURN_COUNT}}": String(turnsCount),
         "{{NOTICING_FOCUS}}": noticingFocus,
         "{{SPEAKER_SLOTS}}": formatSpeakerSlots(speakersCount),
+        "{{AUDIO_DIRECTION}}": audioDirection,
         "{{EXTRA_INSTRUCTIONS}}": extraInstructions,
       });
     }
@@ -223,6 +233,7 @@
       speakersInput,
       turnsInput,
       noticingInput,
+      expressiveInput,
       extraInput,
     ]) {
       if (!control) continue;

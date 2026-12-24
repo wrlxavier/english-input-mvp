@@ -20,6 +20,7 @@ class DialogueTurnSchema(BaseModel):
     tone_emotion: str | None = None
     pace: str | None = None
     voice_profile: str | None = None
+    tts_text: str | None = None
 
     def to_domain(self) -> DialogueTurn:
         """Convert this validated schema into a pure domain entity."""
@@ -32,6 +33,7 @@ class DialogueTurnSchema(BaseModel):
             tone_emotion=self.tone_emotion,
             pace=self.pace,
             voice_profile=self.voice_profile,
+            tts_text=self.tts_text,
         )
 
 

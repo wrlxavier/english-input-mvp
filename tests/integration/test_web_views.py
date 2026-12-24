@@ -31,6 +31,8 @@ def test_home_page_renders_prompt_builder_and_zip_generator() -> None:
     assert "pb-speakers-count" in body
     assert "pb-turns-count" in body
     assert "pb-noticing-focus" in body
+    assert "pb-expressive-audio" in body
+    assert "Expressive ElevenLabs Audio Tags" in body
     assert "pb-extra-instructions" in body
     assert "Copy Prompt" in body
     assert "Generate &amp; Download Bundle (.zip)" in body

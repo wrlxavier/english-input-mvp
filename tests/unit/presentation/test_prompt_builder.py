@@ -23,6 +23,7 @@ def test_load_study_material_template_reads_four_voice_profiles() -> None:
         "{{TURN_COUNT}}",
         "{{NOTICING_FOCUS}}",
         "{{SPEAKER_SLOTS}}",
+        "{{AUDIO_DIRECTION}}",
         "{{EXTRA_INSTRUCTIONS}}",
     ):
         assert placeholder in template
@@ -78,9 +79,28 @@ def test_build_study_material_prompt_interpolates_all_placeholders() -> None:
         "{{TURN_COUNT}}",
         "{{NOTICING_FOCUS}}",
         "{{SPEAKER_SLOTS}}",
+        "{{AUDIO_DIRECTION}}",
         "{{EXTRA_INSTRUCTIONS}}",
     ):
         assert placeholder not in prompt
+
+    assert "tts_text" in prompt
+    assert "[whispers]" in prompt
+    assert "[sighs]" in prompt
+    assert "NEVER use SSML" in prompt
+    assert "NEVER put spoken words inside brackets" in prompt
+    assert "typically 1–2 natural cues per turn" in prompt
+
+
+def test_build_study_material_prompt_supports_disabling_audio_tags() -> None:
+    prompt = build_study_material_prompt(
+        topic="Daily routine",
+        expressive_audio=False,
+    )
+
+    assert "Disabled" in prompt
+    assert "Do NOT include any square-bracket" in prompt
+    assert "[whispers] Come closer." not in prompt
 
 
 def test_build_study_material_prompt_validates_inputs() -> None:

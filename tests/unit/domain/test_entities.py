@@ -15,6 +15,7 @@ def _make_turn(
     tone_emotion: str | None = "collaborative",
     pace: str | None = "natural",
     voice_profile: str | None = "voice_slot_A",
+    tts_text: str | None = None,
 ) -> DialogueTurn:
     return DialogueTurn(
         order=order,
@@ -25,6 +26,7 @@ def _make_turn(
         tone_emotion=tone_emotion,
         pace=pace,
         voice_profile=voice_profile,
+        tts_text=tts_text,
     )
 
 
@@ -37,6 +39,7 @@ def test_dialogue_turn_trims_required_and_normalizes_optional_fields() -> None:
         tone_emotion="   ",
         pace="",
         voice_profile="  voice_slot_A  ",
+        tts_text="   ",
     )
 
     assert turn.speaker == "Maya"
@@ -46,6 +49,18 @@ def test_dialogue_turn_trims_required_and_normalizes_optional_fields() -> None:
     assert turn.tone_emotion is None
     assert turn.pace is None
     assert turn.voice_profile == "voice_slot_A"
+    assert turn.tts_text is None
+    assert turn.audio_text == "Hello there."
+
+
+def test_dialogue_turn_prefers_tts_text_for_audio_text() -> None:
+    turn = _make_turn(
+        text="Hello there.",
+        tts_text="  [warmly] Hello there.  ",
+    )
+
+    assert turn.tts_text == "[warmly] Hello there."
+    assert turn.audio_text == "[warmly] Hello there."
 
 
 @pytest.mark.parametrize("bad_order", [0, -1, True])

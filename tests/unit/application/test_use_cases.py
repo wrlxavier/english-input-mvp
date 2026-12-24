@@ -171,6 +171,7 @@ def test_generate_study_bundle_serializes_material_when_artifacts_omitted() -> N
     assert MATERIAL_JSON_FILENAME in bundle.entries
     saved_material = json.loads(packager.received_files[0][MATERIAL_JSON_FILENAME])
     assert [turn["order"] for turn in saved_material["turns"]] == [1, 2]
+    assert "tts_text" in saved_material["turns"][0]
 
 
 @pytest.mark.parametrize(

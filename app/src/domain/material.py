@@ -23,6 +23,7 @@ class DialogueTurn:
     tone_emotion: str | None = None
     pace: str | None = None
     voice_profile: str | None = None
+    tts_text: str | None = None
 
     def __post_init__(self) -> None:
         """Validate required turn fields and normalize optional delivery cues."""
@@ -62,6 +63,16 @@ class DialogueTurn:
             "voice_profile",
             normalize_optional_text(self.voice_profile),
         )
+        object.__setattr__(
+            self,
+            "tts_text",
+            normalize_optional_text(self.tts_text),
+        )
+
+    @property
+    def audio_text(self) -> str:
+        """Return expressive TTS text when supplied, otherwise clean ``text``."""
+        return self.tts_text if self.tts_text is not None else self.text
 
 
 @dataclass(frozen=True, slots=True)

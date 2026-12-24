@@ -60,6 +60,7 @@ def _serialize_material_json(material: StudyMaterial) -> bytes:
                 "tone_emotion": turn.tone_emotion,
                 "pace": turn.pace,
                 "text": turn.text,
+                "tts_text": turn.tts_text,
                 "slash_reading": turn.slash_reading,
                 "cloze_text": turn.cloze_text,
                 "voice_profile": turn.voice_profile,

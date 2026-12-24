@@ -5,6 +5,7 @@ standard library. It must not import FastAPI, Starlette, Pydantic, HTTP clients,
 or outer architecture layers.
 """
 
+from domain.audio_tags import contains_audio_tags, strip_audio_tags
 from domain.errors import DomainError, InvalidStudyMaterialError
 from domain.material import DialogueTurn, StudyMaterial
 
@@ -13,4 +14,6 @@ __all__ = [
     "DomainError",
     "InvalidStudyMaterialError",
     "StudyMaterial",
+    "contains_audio_tags",
+    "strip_audio_tags",
 ]

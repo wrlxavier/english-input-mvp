@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+
+{% block title %}Prompt Builder — English Input{% endblock %}
+
+{% block content %}
+  <section class="page-header">
+    <div>
+      <p class="eyebrow">External LLM Workflow</p>
+      <h1 class="page-title">Prompt Builder</h1>
+      <p class="page-subtitle">
+        Fill in the session details below and copy the assembled prompt into Gemini, Claude, or ChatGPT. No LLM runs inside this app.
+      </p>
+    </div>
+    <div class="header-actions">
+      <a class="btn btn-secondary" href="/import">Import Material</a>
+    </div>
+  </section>
+
+  <div class="mode-switcher" role="tablist" aria-label="Prompt templates">
+    <button
+      type="button"
+      role="tab"
+      id="prompt-tab-weekly"
+      class="mode-tab is-active"
+      aria-selected="true"
+      aria-controls="prompt-panel-weekly"
+      data-prompt-tab="weekly"
+    >
+      Weekly Session Prompt
+    </button>
+    <button
+      type="button"
+      role="tab"
+      id="prompt-tab-anki"
+      class="mode-tab"
+      aria-selected="false"
+      aria-controls="prompt-panel-anki"
+      data-prompt-tab="anki"
+    >
+      Anki Cards Prompt
+    </button>
+  </div>
+
+  <section
+    id="prompt-panel-weekly"
+    role="tabpanel"
+    aria-labelledby="prompt-tab-weekly"
+    class="prompt-builder-grid"
+  >
+    <div class="card">
+      <form id="weekly-prompt-form" class="stack-form" novalidate>
+        <div class="field">
+          <label for="wp-topic" class="field-label">
+            Topic <span class="required-mark" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="wp-topic"
+            name="topic"
+            type="text"
+            class="text-input"
+            required
+            placeholder="e.g., Negotiating deadlines in a sprint review"
+          />
+        </div>
+
+        <div class="form-row-2">
+          <div class="field">
+            <label for="wp-target-level" class="field-label">
+              Target level
+            </label>
+            <select id="wp-target-level" name="target_level" class="select-input">
+              <option value="B1">B1</option>
+              <option value="B2" selected>B2</option>
+              <option value="C1">C1</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="wp-turn-count" class="field-label">
+              Turn count <span class="optional-tag">(recommended 6–10)</span>
+            </label>
+            <input
+              id="wp-turn-count"
+              name="turn_count"
+              type="number"
+              class="text-input"
+              min="2"
+              max="20"
+              value="8"
+            />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="wp-noticing-focus" class="field-label">
+            Noticing focus <span class="optional-tag">(optional)</span>
+          </label>
+          <input
+            id="wp-noticing-focus"
+            name="noticing_focus"
+            type="text"
+            class="text-input"
+            placeholder="e.g., Hedging expressions"
+          />
+        </div>
+
+        <div class="field">
+          <label for="wp-speaker-slots" class="field-label">
+            Speaker slots <span class="optional-tag">(optional)</span>
+          </label>
+          <p class="field-hint">
+            Matches the fixed voice slots used by <code>scripts/generate_audio.py</code>.
+          </p>
+          <input
+            id="wp-speaker-slots"
+            name="speaker_slots"
+            type="text"
+            class="text-input"
+            value="Two speakers: speaker 1 -> voice_slot_A, speaker 2 -> voice_slot_B"
+          />
+        </div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label for="wp-progress-csv" class="field-label">
+              Recent progress.csv rows <span class="optional-tag">(optional)</span>
+            </label>
+            <button
+              id="load-progress-csv-btn"
+              type="button"
+              class="btn btn-secondary btn-sm"
+            >
+              Load latest rows from progress.csv
+            </button>
+          </div>
+          <textarea
+            id="wp-progress-csv"
+            name="recent_progress_csv"
+            class="code-textarea prompt-input-textarea"
+            rows="6"
+            spellcheck="false"
+            placeholder="None yet — first session."
+          ></textarea>
+          <p id="progress-load-status" class="field-hint" role="status" aria-live="polite"></p>
+        </div>
+      </form>
+    </div>
+
+    <div class="card prompt-preview-card">
+      <div class="preview-header">
+        <div>
+          <h2 class="preview-title">Assembled Prompt Preview</h2>
+          <p class="field-hint">
+            Built live from <code>prompts/weekly_session.md</code>.
+          </p>
+        </div>
+        <button
+          id="wp-copy-btn"
+          type="button"
+          class="btn btn-primary btn-sm"
+          data-copy-target="wp-preview"
+        >
+          Copy Prompt
+        </button>
+      </div>
+      <textarea
+        id="wp-preview"
+        class="code-textarea prompt-preview-textarea"
+        readonly
+        aria-label="Assembled weekly session prompt"
+      ></textarea>
+    </div>
+  </section>
+
+  <section
+    id="prompt-panel-anki"
+    role="tabpanel"
+    aria-labelledby="prompt-tab-anki"
+    class="prompt-builder-grid"
+    hidden
+  >
+    <div class="card">
+      <form id="anki-prompt-form" class="stack-form" novalidate>
+        <div class="form-row-2">
+          <div class="field">
+            <label for="ap-target-level" class="field-label">Target level</label>
+            <select id="ap-target-level" name="target_level" class="select-input">
+              <option value="B1">B1</option>
+              <option value="B2" selected>B2</option>
+              <option value="C1">C1</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="ap-context-topic" class="field-label">
+              Context topic <span class="optional-tag">(optional)</span>
+            </label>
+            <input
+              id="ap-context-topic"
+              name="context_topic"
+              type="text"
+              class="text-input"
+              placeholder="e.g., Remote engineering standups"
+            />
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="ap-target-chunks" class="field-label">
+            Target chunks <span class="required-mark" aria-hidden="true">*</span>
+          </label>
+          <p class="field-hint">
+            Enter one word, idiom, or grammatical structure per line (3–10 recommended). Outputs monolingual Basic HTML flashcards.
+          </p>
+          <textarea
+            id="ap-target-chunks"
+            name="target_chunks"
+            class="text-area prompt-input-textarea"
+            rows="6"
+            required
+            placeholder="- hold off on&#10;- go right ahead&#10;- circle back to"
+          ></textarea>
+        </div>
+
+      </form>
+    </div>
+
+    <div class="card prompt-preview-card">
+      <div class="preview-header">
+        <div>
+          <h2 class="preview-title">Assembled Prompt Preview</h2>
+          <p class="field-hint">
+            Built live from <code>prompts/anki_cards.md</code>.
+          </p>
+        </div>
+        <button
+          id="ap-copy-btn"
+          type="button"
+          class="btn btn-primary btn-sm"
+          data-copy-target="ap-preview"
+        >
+          Copy Prompt
+        </button>
+      </div>
+      <textarea
+        id="ap-preview"
+        class="code-textarea prompt-preview-textarea"
+        readonly
+        aria-label="Assembled Anki cards prompt"
+      ></textarea>
+    </div>
+  </section>
+
+  <script type="application/json" id="prompt-builder-data">{{ prompt_builder_payload | tojson }}</script>
+{% endblock %}

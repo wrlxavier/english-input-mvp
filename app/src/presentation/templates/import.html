@@ -30,7 +30,7 @@
           Session JSON <span class="required-mark" aria-hidden="true">*</span>
         </label>
         <p class="field-hint" id="payload_json_hint">
-          Paste the full JSON object. Outer Markdown fences (<code>```json ... ```</code>) are stripped automatically.
+          Paste the full JSON object. Outer Markdown fences (<code>```json ... ```</code>) are stripped automatically and a unique random <code>session_id</code> is assigned on import.
         </p>
         <textarea
           id="payload_json"
@@ -41,7 +41,6 @@
           required
           aria-describedby="payload_json_hint"
           placeholder='{
-  "session_id": "2026-W52-D01",
   "topic": "Negotiating deadlines",
   "target_level": "B2",
   "noticing_focus": "Hedging expressions and conditional boundary setting",

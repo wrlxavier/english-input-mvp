@@ -1,6 +1,7 @@
 """Typed identifier value objects for the domain layer."""
 
 import re
+import uuid
 from dataclasses import dataclass
 from typing import Final, Self
 
@@ -45,6 +46,11 @@ class SessionId:
     def from_string(cls, raw: str) -> Self:
         """Construct a validated ``SessionId`` from a raw string."""
         return cls(value=raw)
+
+    @classmethod
+    def generate(cls) -> Self:
+        """Generate a new unique, random, filesystem-safe UUIDv4 session ID."""
+        return cls(value=str(uuid.uuid4()))
 
     def __str__(self) -> str:
         """Return the raw string representation of the identifier."""

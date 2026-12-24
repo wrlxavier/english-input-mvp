@@ -154,9 +154,11 @@ def _to_session_detail(session: StudySession) -> SessionDetailResponseSchema:
         wcf_focus=session.wcf_focus,
         anki_candidates=[
             AnkiCandidateSchema(
-                cloze_sentence=candidate.cloze_sentence,
+                front_sentence=candidate.front_sentence,
                 target_chunk=candidate.target_chunk,
-                contextual_meaning=candidate.contextual_meaning,
+                pronunciation_ipa=candidate.pronunciation_ipa,
+                synonyms=candidate.synonyms,
+                usage_explanation=candidate.usage_explanation,
                 audio_turn_order=candidate.audio_turn_order,
             )
             for candidate in session.anki_candidates
@@ -287,7 +289,11 @@ async def import_session(
         audio_upload = AudioUpload(filename=audio_file.filename, content=audio_bytes)
 
     try:
-        session_id = SessionId.from_string(parsed.session_id)
+        session_id = (
+            SessionId.from_string(parsed.session_id)
+            if parsed.session_id is not None
+            else None
+        )
         turns = tuple(
             DialogueTurn(
                 order=turn.order,
@@ -305,9 +311,11 @@ async def import_session(
         )
         candidates = tuple(
             AnkiCandidate(
-                cloze_sentence=candidate.cloze_sentence,
+                front_sentence=candidate.front_sentence,
                 target_chunk=candidate.target_chunk,
-                contextual_meaning=candidate.contextual_meaning,
+                pronunciation_ipa=candidate.pronunciation_ipa,
+                synonyms=candidate.synonyms,
+                usage_explanation=candidate.usage_explanation,
                 audio_turn_order=candidate.audio_turn_order,
             )
             for candidate in parsed.anki_candidates

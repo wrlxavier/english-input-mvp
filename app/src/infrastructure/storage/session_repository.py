@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from domain import (
+    AnkiCandidate,
     DialogueTurn,
     RecallNote,
     SessionId,
@@ -20,6 +21,32 @@ from infrastructure.storage._paths import (
 
 CONTENT_FILENAME = "content.json"
 NOTES_FILENAME = "notes.md"
+
+
+def _deserialize_anki_candidates(raw_items: object) -> tuple[AnkiCandidate, ...]:
+    """Deserialize monolingual Anki candidates, skipping legacy cloze items."""
+    if not isinstance(raw_items, list):
+        return ()
+
+    candidates: list[AnkiCandidate] = []
+    for item in raw_items:
+        if not isinstance(item, dict):
+            continue
+        if "front_sentence" not in item:
+            # Gracefully ignore legacy cloze-format entries persisted prior to
+            # the monolingual Basic HTML migration (they lack IPA/usage fields).
+            continue
+        candidates.append(
+            AnkiCandidate(
+                front_sentence=item["front_sentence"],
+                target_chunk=item["target_chunk"],
+                pronunciation_ipa=item["pronunciation_ipa"],
+                synonyms=item.get("synonyms", ""),
+                usage_explanation=item["usage_explanation"],
+                audio_turn_order=item.get("audio_turn_order"),
+            )
+        )
+    return tuple(candidates)
 
 
 def serialize_session(session: StudySession) -> dict[str, Any]:
@@ -47,6 +74,17 @@ def serialize_session(session: StudySession) -> dict[str, Any]:
         "speaking_prompt": session.speaking_prompt,
         "writing_prompt": session.writing_prompt,
         "wcf_focus": session.wcf_focus,
+        "anki_candidates": [
+            {
+                "front_sentence": candidate.front_sentence,
+                "target_chunk": candidate.target_chunk,
+                "pronunciation_ipa": candidate.pronunciation_ipa,
+                "synonyms": candidate.synonyms,
+                "usage_explanation": candidate.usage_explanation,
+                "audio_turn_order": candidate.audio_turn_order,
+            }
+            for candidate in session.anki_candidates
+        ],
         "has_audio": session.has_audio,
         "created_at": session.created_at.isoformat(),
     }
@@ -69,6 +107,7 @@ def deserialize_session(payload: dict[str, Any]) -> StudySession:
         )
         for item in payload["turns"]
     )
+    anki_candidates = _deserialize_anki_candidates(payload.get("anki_candidates", ()))
     created_at_raw = payload.get("created_at")
     created_at = (
         datetime.fromisoformat(created_at_raw)
@@ -84,6 +123,7 @@ def deserialize_session(payload: dict[str, Any]) -> StudySession:
         speaking_prompt=payload["speaking_prompt"],
         writing_prompt=payload["writing_prompt"],
         wcf_focus=payload["wcf_focus"],
+        anki_candidates=anki_candidates,
         has_audio=bool(payload.get("has_audio", False)),
         created_at=created_at,
     )

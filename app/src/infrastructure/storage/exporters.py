@@ -1,8 +1,9 @@
-"""Exporters for Anki cloze decks (TSV/CSV) and portable session ZIP bundles."""
+"""Exporters for Anki Basic HTML decks (TSV/CSV) and session ZIP bundles."""
 
 import csv
 import io
 import json
+import re
 import zipfile
 from collections.abc import Sequence
 from typing import Final
@@ -15,23 +16,54 @@ from infrastructure.storage.session_repository import (
     serialize_session,
 )
 
-ANKI_CSV_COLUMNS: Final[tuple[str, ...]] = (
-    "cloze_sentence",
-    "target_chunk",
-    "contextual_meaning",
+ANKI_TSV_DIRECTIVES: Final[tuple[str, ...]] = (
+    "#separator:tab",
+    "#html:true",
+    "#notetype:Basic",
 )
+
+ANKI_CSV_COLUMNS: Final[tuple[str, ...]] = (
+    "front_sentence",
+    "target_chunk",
+    "pronunciation_ipa",
+    "synonyms",
+    "usage_explanation",
+)
+
+_UNSAFE_TSV_WHITESPACE_RE = re.compile(r"[\t\r\n]+")
 
 
 def _sanitize_tsv_cell(value: str) -> str:
-    return value.replace("\t", " ")
+    """Replace stray tabs and line breaks so a TSV row stays on one line."""
+    return _UNSAFE_TSV_WHITESPACE_RE.sub(" ", value).strip()
+
+
+def format_anki_front(candidate: AnkiCandidate) -> str:
+    """Return the sanitized HTML Front field for Anki's Basic note type."""
+    return _sanitize_tsv_cell(candidate.front_sentence)
+
+
+def format_anki_back(candidate: AnkiCandidate) -> str:
+    """Return the sanitized HTML Back field for Anki's Basic note type."""
+    pronunciation = _sanitize_tsv_cell(candidate.pronunciation_ipa)
+    synonyms = _sanitize_tsv_cell(candidate.synonyms)
+    explanation = _sanitize_tsv_cell(candidate.usage_explanation)
+    if synonyms:
+        return (
+            f"{pronunciation}<br><br><i>Synonyms:</i> {synonyms}<br><br>{explanation}"
+        )
+    return f"{pronunciation}<br><br>{explanation}"
 
 
 class AnkiTsvExporter:
-    """Serialize standalone ``AnkiCandidate`` items into Anki-ready TSV or CSV."""
+    """Serialize ``AnkiCandidate`` items into Anki-ready Basic HTML TSV or CSV."""
 
     def export_tsv(self, candidates: Sequence[AnkiCandidate]) -> bytes:
-        """Export candidates as headerless UTF-8 tab-separated bytes."""
+        """Export candidates as UTF-8 Basic HTML TSV with Anki import directives."""
         buffer = io.StringIO()
+        for directive in ANKI_TSV_DIRECTIVES:
+            buffer.write(f"{directive}\n")
+
         writer = csv.writer(
             buffer,
             delimiter="\t",
@@ -41,9 +73,8 @@ class AnkiTsvExporter:
         for candidate in candidates:
             writer.writerow(
                 (
-                    _sanitize_tsv_cell(candidate.cloze_sentence),
-                    _sanitize_tsv_cell(candidate.target_chunk),
-                    _sanitize_tsv_cell(candidate.contextual_meaning),
+                    format_anki_front(candidate),
+                    format_anki_back(candidate),
                 )
             )
         return buffer.getvalue().encode("utf-8")
@@ -60,9 +91,11 @@ class AnkiTsvExporter:
         for candidate in candidates:
             writer.writerow(
                 (
-                    candidate.cloze_sentence,
-                    candidate.target_chunk,
-                    candidate.contextual_meaning,
+                    _sanitize_tsv_cell(candidate.front_sentence),
+                    _sanitize_tsv_cell(candidate.target_chunk),
+                    _sanitize_tsv_cell(candidate.pronunciation_ipa),
+                    _sanitize_tsv_cell(candidate.synonyms),
+                    _sanitize_tsv_cell(candidate.usage_explanation),
                 )
             )
         return buffer.getvalue().encode("utf-8")

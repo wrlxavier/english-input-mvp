@@ -28,10 +28,10 @@ def _default_error_code(status_code: int) -> str:
     error_codes = {
         status.HTTP_400_BAD_REQUEST: "BAD_REQUEST",
         status.HTTP_404_NOT_FOUND: "NOT_FOUND",
-        status.HTTP_409_CONFLICT: "CONFLICT",
-        status.HTTP_416_RANGE_NOT_SATISFIABLE: "RANGE_NOT_SATISFIABLE",
         422: "VALIDATION_ERROR",
         status.HTTP_500_INTERNAL_SERVER_ERROR: "INTERNAL_SERVER_ERROR",
+        status.HTTP_502_BAD_GATEWAY: "BAD_GATEWAY",
+        status.HTTP_503_SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
     }
     return error_codes.get(status_code, f"HTTP_{status_code}")
 

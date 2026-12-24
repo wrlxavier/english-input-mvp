@@ -1,27 +1,13 @@
-"""Pydantic request and response schemas for the presentation layer."""
+"""Presentation Pydantic schemas."""
 
 from presentation.schemas.health import HealthResponseSchema
-from presentation.schemas.sessions import (
-    AnkiCandidateSchema,
+from presentation.schemas.materials import (
     DialogueTurnSchema,
-    ImportSessionPayloadSchema,
-    LogProgressRequestSchema,
-    ProgressEntryResponseSchema,
-    RecallNoteResponseSchema,
-    SaveRecallNoteRequestSchema,
-    SessionDetailResponseSchema,
-    SessionSummaryResponseSchema,
+    StudyMaterialPayloadSchema,
 )
 
 __all__ = [
-    "AnkiCandidateSchema",
     "DialogueTurnSchema",
     "HealthResponseSchema",
-    "ImportSessionPayloadSchema",
-    "LogProgressRequestSchema",
-    "ProgressEntryResponseSchema",
-    "RecallNoteResponseSchema",
-    "SaveRecallNoteRequestSchema",
-    "SessionDetailResponseSchema",
-    "SessionSummaryResponseSchema",
+    "StudyMaterialPayloadSchema",
 ]

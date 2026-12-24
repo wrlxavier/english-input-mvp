@@ -1133,11 +1133,64 @@ kbd {
   grid-column: 1 / -1;
 }
 
+/* Prompt builder */
+
+.prompt-builder-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 1.15rem;
+  align-items: start;
+}
+
+.form-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.prompt-input-textarea {
+  min-height: 110px;
+}
+
+.prompt-preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.preview-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.preview-title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.prompt-preview-textarea {
+  min-height: 460px;
+  background: #fcfbf9;
+}
+
 @media (max-width: 780px) {
   .step-tabs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .prompt-builder-grid,
+  .form-row-2,
   .recall-layout[data-recall-mode="recall"],
   .recall-layout[data-recall-mode="compare"],
   .prompt-grid,

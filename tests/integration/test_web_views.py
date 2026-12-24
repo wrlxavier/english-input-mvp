@@ -118,6 +118,36 @@ def test_home_page_lists_sessions_with_badges_and_links(tmp_path: Path) -> None:
     assert "/api/v1/export/sessions/with-audio-01/bundle.zip" in body
 
 
+def test_prompts_page_renders_prompt_builder_fields_and_templates(
+    tmp_path: Path,
+) -> None:
+    client = _make_client(tmp_path)
+
+    response = client.get("/prompts")
+
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    body = response.text
+    assert 'href="/prompts"' in body
+    assert 'id="weekly-prompt-form"' in body
+    assert 'id="anki-prompt-form"' in body
+    assert 'name="session_id"' in body
+    assert 'name="topic"' in body
+    assert 'name="target_level"' in body
+    assert 'name="noticing_focus"' in body
+    assert 'name="recent_progress_csv"' in body
+    assert 'name="speaker_slots"' in body
+    assert 'id="load-progress-csv-btn"' in body
+    assert 'name="target_chunks"' in body
+    assert 'id="wp-preview"' in body
+    assert 'id="ap-preview"' in body
+    assert 'id="wp-copy-btn"' in body
+    assert 'id="ap-copy-btn"' in body
+    assert 'id="prompt-builder-data"' in body
+    assert "{{SESSION_ID}}" in body
+    assert "{{TARGET_CHUNKS}}" in body
+
+
 def test_import_page_renders_json_and_audio_inputs(tmp_path: Path) -> None:
     client = _make_client(tmp_path)
 

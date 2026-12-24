@@ -106,14 +106,232 @@
     });
   }
 
-  function readStudyData() {
-    const el = document.getElementById("study-session-data");
+  function readJsonScript(elementId) {
+    const el = document.getElementById(elementId);
     if (!el) return null;
     try {
       return JSON.parse(el.textContent || "null");
     } catch (_err) {
       return null;
     }
+  }
+
+  function readStudyData() {
+    return readJsonScript("study-session-data");
+  }
+
+  function replaceAllTokens(template, replacements) {
+    let output = template;
+    for (const [token, value] of Object.entries(replacements)) {
+      output = output.split(token).join(value);
+    }
+    return output;
+  }
+
+  function parseRecentProgressRows(csvText, maxRows = 10) {
+    const lines = csvText
+      .replace(/\r\n/g, "\n")
+      .replace(/\r/g, "\n")
+      .split("\n")
+      .filter((line) => line.trim() !== "");
+    if (lines.length <= 1) {
+      return { text: "None yet — first session.", count: 0 };
+    }
+    const header = lines[0];
+    const dataRows = lines.slice(1).slice(-maxRows);
+    return { text: [header, ...dataRows].join("\n"), count: dataRows.length };
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+    const helper = document.createElement("textarea");
+    helper.value = text;
+    helper.setAttribute("readonly", "");
+    helper.style.position = "fixed";
+    helper.style.opacity = "0";
+    document.body.appendChild(helper);
+    helper.select();
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } finally {
+      document.body.removeChild(helper);
+    }
+    return copied;
+  }
+
+  function initPromptBuilder() {
+    const data = readJsonScript("prompt-builder-data");
+    if (!data) return;
+
+    const tabs = Array.from(document.querySelectorAll("[data-prompt-tab]"));
+    for (const tab of tabs) {
+      tab.addEventListener("click", () => {
+        for (const other of tabs) {
+          const isSelected = other === tab;
+          other.classList.toggle("is-active", isSelected);
+          other.setAttribute("aria-selected", isSelected ? "true" : "false");
+          const panelId = other.getAttribute("aria-controls");
+          const panel = panelId ? document.getElementById(panelId) : null;
+          if (panel) panel.hidden = !isSelected;
+        }
+      });
+    }
+
+    const wpSessionId = document.getElementById("wp-session-id");
+    const wpTopic = document.getElementById("wp-topic");
+    const wpLevel = document.getElementById("wp-target-level");
+    const wpTurnCount = document.getElementById("wp-turn-count");
+    const wpNoticing = document.getElementById("wp-noticing-focus");
+    const wpSpeakers = document.getElementById("wp-speaker-slots");
+    const wpProgress = document.getElementById("wp-progress-csv");
+    const wpPreview = document.getElementById("wp-preview");
+    const loadProgressBtn = document.getElementById("load-progress-csv-btn");
+    const progressStatus = document.getElementById("progress-load-status");
+
+    function assembleWeeklyPrompt() {
+      if (!wpPreview || typeof data.weekly_session !== "string") return;
+      const sessionId =
+        (wpSessionId && wpSessionId.value.trim()) ||
+        data.default_session_id ||
+        "2026-W52-D01";
+      const topic =
+        (wpTopic && wpTopic.value.trim()) || "[Enter your target topic]";
+      const level = (wpLevel && wpLevel.value) || "B2";
+      const turnCount = (wpTurnCount && wpTurnCount.value.trim()) || "8";
+      const progressRows =
+        (wpProgress && wpProgress.value.trim()) || "None yet — first session.";
+      const noticingFocus = wpNoticing ? wpNoticing.value.trim() : "";
+      const speakerSlots = wpSpeakers ? wpSpeakers.value.trim() : "";
+
+      let prompt = replaceAllTokens(data.weekly_session, {
+        "{{SESSION_ID}}": sessionId,
+        "{{TARGET_TOPIC}}": topic,
+        "{{TARGET_LEVEL}}": level,
+        "{{TURN_COUNT}}": turnCount,
+        "{{PROGRESS_CSV_ROWS}}": progressRows,
+      });
+
+      const extras = [];
+      if (noticingFocus) {
+        extras.push(`- requested_noticing_focus: ${noticingFocus}`);
+      }
+      if (speakerSlots) {
+        extras.push(`- speaker_slots: ${speakerSlots}`);
+      }
+      if (extras.length > 0) {
+        const marker = "### Adaptation Rules";
+        const idx = prompt.indexOf(marker);
+        const block = `${extras.join("\n")}\n\n`;
+        prompt =
+          idx !== -1
+            ? `${prompt.slice(0, idx)}${block}${prompt.slice(idx)}`
+            : `${prompt}\n\n${extras.join("\n")}`;
+      }
+
+      wpPreview.value = prompt;
+    }
+
+    const apLevel = document.getElementById("ap-target-level");
+    const apTopic = document.getElementById("ap-context-topic");
+    const apChunks = document.getElementById("ap-target-chunks");
+    const apTurns = document.getElementById("ap-dialogue-turns");
+    const apPreview = document.getElementById("ap-preview");
+
+    function assembleAnkiPrompt() {
+      if (!apPreview || typeof data.anki_cards !== "string") return;
+      const level = (apLevel && apLevel.value) || "B2";
+      const topic =
+        (apTopic && apTopic.value.trim()) || "Everyday professional English";
+      const chunks =
+        (apChunks && apChunks.value.trim()) || "[List your target chunks]";
+      const turns = (apTurns && apTurns.value.trim()) || "None";
+
+      apPreview.value = replaceAllTokens(data.anki_cards, {
+        "{{TARGET_LEVEL}}": level,
+        "{{CONTEXT_TOPIC}}": topic,
+        "{{TARGET_CHUNKS}}": chunks,
+        "{{OPTIONAL_DIALOGUE_TURNS}}": turns,
+      });
+    }
+
+    for (const el of [
+      wpSessionId,
+      wpTopic,
+      wpLevel,
+      wpTurnCount,
+      wpNoticing,
+      wpSpeakers,
+      wpProgress,
+    ]) {
+      if (el) {
+        el.addEventListener("input", assembleWeeklyPrompt);
+        el.addEventListener("change", assembleWeeklyPrompt);
+      }
+    }
+
+    for (const el of [apLevel, apTopic, apChunks, apTurns]) {
+      if (el) {
+        el.addEventListener("input", assembleAnkiPrompt);
+        el.addEventListener("change", assembleAnkiPrompt);
+      }
+    }
+
+    if (loadProgressBtn && wpProgress) {
+      loadProgressBtn.addEventListener("click", async () => {
+        loadProgressBtn.disabled = true;
+        if (progressStatus) progressStatus.textContent = "Loading progress.csv...";
+        try {
+          const response = await fetch("/api/v1/export/progress.csv");
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          const csvText = await response.text();
+          const parsed = parseRecentProgressRows(csvText, 10);
+          wpProgress.value = parsed.text;
+          assembleWeeklyPrompt();
+          if (progressStatus) {
+            progressStatus.textContent =
+              parsed.count > 0
+                ? `Loaded header + last ${parsed.count} row(s) from progress.csv.`
+                : "No logged rows yet — populated first-session default.";
+          }
+        } catch (_err) {
+          if (progressStatus) {
+            progressStatus.textContent =
+              "Could not load progress.csv. Verify the local server is running.";
+          }
+        } finally {
+          loadProgressBtn.disabled = false;
+        }
+      });
+    }
+
+    const copyButtons = document.querySelectorAll("[data-copy-target]");
+    for (const btn of copyButtons) {
+      btn.addEventListener("click", async () => {
+        const targetId = btn.getAttribute("data-copy-target");
+        const target = targetId ? document.getElementById(targetId) : null;
+        if (!target) return;
+        const originalLabel = btn.getAttribute("data-original-label") || btn.textContent;
+        btn.setAttribute("data-original-label", originalLabel);
+        try {
+          const ok = await copyTextToClipboard(target.value);
+          btn.textContent = ok ? "Copied!" : "Copy failed";
+        } catch (_err) {
+          btn.textContent = "Copy failed";
+        }
+        window.setTimeout(() => {
+          btn.textContent = originalLabel;
+        }, 1800);
+      });
+    }
+
+    assembleWeeklyPrompt();
+    assembleAnkiPrompt();
   }
 
   function formatTime(seconds) {
@@ -643,6 +861,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     initImportForm();
+    initPromptBuilder();
     const studyData = readStudyData();
     if (studyData) {
       initWorkspaceModes();

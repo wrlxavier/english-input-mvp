@@ -4,7 +4,6 @@ from dataclasses import dataclass
 
 from application.ports import AudioStorage, Clock, SessionRepository
 from domain import (
-    AnkiCandidate,
     DialogueTurn,
     DuplicateSessionError,
     SessionId,
@@ -32,7 +31,6 @@ class ImportSessionCommand:
     speaking_prompt: str
     writing_prompt: str
     wcf_focus: str
-    anki_candidates: tuple[AnkiCandidate, ...] = ()
     audio: AudioUpload | None = None
 
 
@@ -65,7 +63,6 @@ class ImportSessionUseCase:
             speaking_prompt=command.speaking_prompt,
             writing_prompt=command.writing_prompt,
             wcf_focus=command.wcf_focus,
-            anki_candidates=command.anki_candidates,
             has_audio=command.audio is not None,
             created_at=self._clock.now(),
         )

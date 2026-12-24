@@ -6,8 +6,14 @@ from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse, Response
 
 from application import ExportDataUseCase, ExportResult
-from domain import InvalidSessionIdError, SessionId, SessionNotFoundError
+from domain import (
+    AnkiCandidate,
+    InvalidSessionIdError,
+    SessionId,
+    SessionNotFoundError,
+)
 from presentation.dependencies import get_export_data_use_case
+from presentation.schemas.sessions import AnkiCandidateSchema
 
 router = APIRouter(prefix="/export", tags=["export"])
 
@@ -50,32 +56,31 @@ def export_progress_csv(
     return _attachment_response(use_case.export_progress_csv())
 
 
-@router.get("/sessions/{session_id}/anki.tsv")
-def export_session_anki_tsv(
+@router.post("/anki.tsv")
+def export_anki_tsv(
     request: Request,
-    session_id: str,
+    cards: list[AnkiCandidateSchema],
     use_case: ExportDataUseCaseDependency,
 ) -> Response:
-    """Download a session's cloze cards as UTF-8 tab-separated values for Anki."""
+    """Convert a standalone array of cloze cards into downloadable Anki TSV."""
     try:
-        validated_id = SessionId.from_string(session_id)
-        result = use_case.export_anki_tsv(validated_id)
-    except InvalidSessionIdError as error:
-        return _error_response(
-            request,
-            status_code=status.HTTP_400_BAD_REQUEST,
-            code="INVALID_SESSION_ID",
-            detail=str(error),
+        candidates = tuple(
+            AnkiCandidate(
+                cloze_sentence=card.cloze_sentence,
+                target_chunk=card.target_chunk,
+                contextual_meaning=card.contextual_meaning,
+            )
+            for card in cards
         )
-    except SessionNotFoundError as error:
+    except ValueError as error:
         return _error_response(
             request,
-            status_code=status.HTTP_404_NOT_FOUND,
-            code="SESSION_NOT_FOUND",
+            status_code=422,
+            code="DOMAIN_VALIDATION_ERROR",
             detail=str(error),
         )
 
-    return _attachment_response(result)
+    return _attachment_response(use_case.export_anki_tsv(candidates))
 
 
 @router.get("/sessions/{session_id}/bundle.zip")

@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from typing import Final
 
 from application.ports import StoredAudio
-from domain import AnkiCandidate, RecallNote, SessionId, StudySession
+from domain import AnkiCandidate, RecallNote, StudySession
 from infrastructure.storage.session_repository import (
     CONTENT_FILENAME,
     NOTES_FILENAME,
@@ -19,15 +19,7 @@ ANKI_CSV_COLUMNS: Final[tuple[str, ...]] = (
     "cloze_sentence",
     "target_chunk",
     "contextual_meaning",
-    "tags",
 )
-
-
-def _candidate_tags(candidate: AnkiCandidate, session_id: SessionId) -> str:
-    tags = [f"session:{session_id.value}"]
-    if candidate.audio_turn_order is not None:
-        tags.append(f"turn:{candidate.audio_turn_order}")
-    return " ".join(tags)
 
 
 def _sanitize_tsv_cell(value: str) -> str:
@@ -35,14 +27,9 @@ def _sanitize_tsv_cell(value: str) -> str:
 
 
 class AnkiTsvExporter:
-    """Serialize session ``AnkiCandidate`` items into Anki-ready TSV or CSV."""
+    """Serialize standalone ``AnkiCandidate`` items into Anki-ready TSV or CSV."""
 
-    def export_tsv(
-        self,
-        candidates: Sequence[AnkiCandidate],
-        *,
-        session_id: SessionId,
-    ) -> bytes:
+    def export_tsv(self, candidates: Sequence[AnkiCandidate]) -> bytes:
         """Export candidates as headerless UTF-8 tab-separated bytes."""
         buffer = io.StringIO()
         writer = csv.writer(
@@ -57,17 +44,11 @@ class AnkiTsvExporter:
                     _sanitize_tsv_cell(candidate.cloze_sentence),
                     _sanitize_tsv_cell(candidate.target_chunk),
                     _sanitize_tsv_cell(candidate.contextual_meaning),
-                    _candidate_tags(candidate, session_id),
                 )
             )
         return buffer.getvalue().encode("utf-8")
 
-    def export_csv(
-        self,
-        candidates: Sequence[AnkiCandidate],
-        *,
-        session_id: SessionId,
-    ) -> bytes:
+    def export_csv(self, candidates: Sequence[AnkiCandidate]) -> bytes:
         """Export candidates as UTF-8 CSV bytes with a descriptive header row."""
         buffer = io.StringIO()
         writer = csv.writer(
@@ -82,7 +63,6 @@ class AnkiTsvExporter:
                     candidate.cloze_sentence,
                     candidate.target_chunk,
                     candidate.contextual_meaning,
-                    _candidate_tags(candidate, session_id),
                 )
             )
         return buffer.getvalue().encode("utf-8")

@@ -21,7 +21,6 @@ from application import (
     SaveRecallNoteUseCase,
 )
 from domain import (
-    AnkiCandidate,
     DialogueTurn,
     DuplicateSessionError,
     InvalidAudioExtensionError,
@@ -43,7 +42,6 @@ from presentation.dependencies import (
 )
 from presentation.parsing import parse_json_object
 from presentation.schemas.sessions import (
-    AnkiCandidateSchema,
     DialogueTurnSchema,
     ImportSessionPayloadSchema,
     LogProgressRequestSchema,
@@ -122,7 +120,6 @@ def _to_session_summary(session: StudySession) -> SessionSummaryResponseSchema:
         target_level=session.target_level,
         noticing_focus=session.noticing_focus,
         turn_count=len(session.turns),
-        anki_candidate_count=len(session.anki_candidates),
         has_audio=session.has_audio,
         created_at=session.created_at,
     )
@@ -152,15 +149,6 @@ def _to_session_detail(session: StudySession) -> SessionDetailResponseSchema:
         speaking_prompt=session.speaking_prompt,
         writing_prompt=session.writing_prompt,
         wcf_focus=session.wcf_focus,
-        anki_candidates=[
-            AnkiCandidateSchema(
-                cloze_sentence=candidate.cloze_sentence,
-                target_chunk=candidate.target_chunk,
-                contextual_meaning=candidate.contextual_meaning,
-                audio_turn_order=candidate.audio_turn_order,
-            )
-            for candidate in session.anki_candidates
-        ],
         has_audio=session.has_audio,
         created_at=session.created_at,
     )
@@ -303,15 +291,6 @@ async def import_session(
             )
             for turn in parsed.turns
         )
-        candidates = tuple(
-            AnkiCandidate(
-                cloze_sentence=candidate.cloze_sentence,
-                target_chunk=candidate.target_chunk,
-                contextual_meaning=candidate.contextual_meaning,
-                audio_turn_order=candidate.audio_turn_order,
-            )
-            for candidate in parsed.anki_candidates
-        )
         session = use_case.execute(
             ImportSessionCommand(
                 session_id=session_id,
@@ -322,7 +301,6 @@ async def import_session(
                 speaking_prompt=parsed.speaking_prompt,
                 writing_prompt=parsed.writing_prompt,
                 wcf_focus=parsed.wcf_focus,
-                anki_candidates=candidates,
                 audio=audio_upload,
             )
         )

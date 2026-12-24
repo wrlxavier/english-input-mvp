@@ -78,16 +78,7 @@ the schema below exactly.
    "voice_slot_A", speaker 2 -> "voice_slot_B") so the optional ElevenLabs CLI
    can map speakers cleanly.
 7. Set `start_sec` and `end_sec` to `null` (or omit them).
-8. Include 3–6 `anki_candidates`:
-   - NEVER output isolated word-for-word translations.
-   - `cloze_sentence` must be a complete, natural sentence using
-     `{{c1::target chunk}}`.
-   - `target_chunk` must be the exact expression inside the cloze.
-   - `contextual_meaning` must be a concise English paraphrase or usage note
-     grounded in the dialogue context (no bare L1 glosses).
-   - `audio_turn_order` must be the integer `order` of the dialogue turn where
-     the chunk appears (or `null` if it is a closely related contextual variant).
-9. Include actionable production prompts:
+8. Include actionable production prompts:
    - `speaking_prompt`: a concrete 60–90 second spoken task tied to the topic.
    - `writing_prompt`: a concise 3–5 sentence written task tied to the topic.
    - `noticing_focus`: one clear grammar, discourse, or connected-speech
@@ -118,17 +109,11 @@ Required top-level keys:
 - `speaking_prompt`: non-empty string
 - `writing_prompt`: non-empty string
 - `wcf_focus`: non-empty string
-- `anki_candidates`: array of objects with:
-  - `cloze_sentence`: non-empty string (with `{{c1::...}}` syntax)
-  - `target_chunk`: non-empty string
-  - `contextual_meaning`: non-empty string (contextual English paraphrase)
-  - `audio_turn_order`: positive integer matching an existing `turns[].order`, or null
 
 ### Validation Checklist Before Responding
 - Valid JSON (double quotes only, no trailing commas, no comments).
 - `session_id` matches `{{SESSION_ID}}` and contains only letters, digits, `_`, or `-`.
 - Every `turns[].order` is unique and starts at `1`.
-- Every `anki_candidates[].audio_turn_order` is either `null` or matches an existing `turns[].order`.
 - Dialogue sounds natural out loud with contractions, hesitations, and varied tone cues.
 - No extra text outside the JSON object.
 ```
@@ -184,26 +169,6 @@ directly into `POST /api/v1/sessions`:
   ],
   "speaking_prompt": "Ask your team lead for a two-day extension on a deliverable using at least two hedging phrases and one conditional commitment.",
   "writing_prompt": "Write a 4-sentence Slack update confirming the new Friday demo deadline, explaining the polish needed, and locking the scope for today.",
-  "wcf_focus": "Hedging modals and first conditional boundaries (as long as / unless)",
-  "anki_candidates": [
-    {
-      "cloze_sentence": "Could we {{c1::push the demo back}} to Friday so we have time to polish the flow?",
-      "target_chunk": "push the demo back",
-      "contextual_meaning": "reschedule a planned demo to a later date or time",
-      "audio_turn_order": 1
-    },
-    {
-      "cloze_sentence": "Honestly, that works for me, {{c1::as long as}} we lock the scope before the end of the day.",
-      "target_chunk": "as long as",
-      "contextual_meaning": "on the specific condition that something else happens",
-      "audio_turn_order": 2
-    },
-    {
-      "cloze_sentence": "I'll send a quick recap so everyone's {{c1::on the same page}}.",
-      "target_chunk": "on the same page",
-      "contextual_meaning": "having a shared understanding of the current plan or decision",
-      "audio_turn_order": 3
-    }
-  ]
+  "wcf_focus": "Hedging modals and first conditional boundaries (as long as / unless)"
 }
 ```

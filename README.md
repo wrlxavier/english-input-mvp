@@ -106,8 +106,8 @@ Generate study material outside the app with the copy-paste templates under
   `progress.csv` rows plus a target topic and outputs strict JSON matching
   [docs/CONTRACT.md](docs/CONTRACT.md).
 - [prompts/anki_cards.md](prompts/anki_cards.md) — converts target words or
-  chunks into contextual cloze cards (`anki_candidates`, never isolated
-  translations).
+  chunks into standalone contextual cloze cards (never isolated translations,
+  kept separate from session JSON) exportable via `POST /api/v1/export/anki.tsv`.
 
 Paste generated JSON directly into `/import` or `POST /api/v1/sessions` (outer
 Markdown fences are stripped automatically).

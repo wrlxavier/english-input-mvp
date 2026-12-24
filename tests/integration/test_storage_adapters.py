@@ -91,14 +91,6 @@ def _build_session(session_id: str = "2026-W52-D01") -> StudySession:
         speaking_prompt="Propose a realistic timeline adjustment.",
         writing_prompt="Write a 4-line follow-up summarizing next steps.",
         wcf_focus="Modal verbs and conditionals",
-        anki_candidates=(
-            AnkiCandidate(
-                cloze_sentence="Could we {{c1::push the demo back}} to Friday?",
-                target_chunk="push the demo back",
-                contextual_meaning='reschedule something later ("postpone")',
-                audio_turn_order=1,
-            ),
-        ),
         has_audio=False,
         created_at=datetime(2026, 12, 23, 18, 30, tzinfo=UTC),
     )
@@ -258,34 +250,30 @@ def test_progress_repository_bootstrap_escaping_and_atomic_append(
 
 def test_anki_exporter_outputs_valid_tsv_and_csv() -> None:
     exporter = AnkiTsvExporter()
-    sid = SessionId("2026-W52-D01")
     candidates = (
         AnkiCandidate(
             cloze_sentence="Could we {{c1::push back}}\tthe demo?",
             target_chunk="push back",
             contextual_meaning='postpone, "reschedule"',
-            audio_turn_order=1,
         ),
     )
 
-    tsv_text = exporter.export_tsv(candidates, session_id=sid).decode("utf-8")
+    tsv_text = exporter.export_tsv(candidates).decode("utf-8")
     tsv_rows = list(csv.reader(io.StringIO(tsv_text), delimiter="\t"))
     assert tsv_rows == [
         [
             "Could we {{c1::push back}} the demo?",
             "push back",
             'postpone, "reschedule"',
-            "session:2026-W52-D01 turn:1",
         ]
     ]
 
-    csv_text = exporter.export_csv(candidates, session_id=sid).decode("utf-8")
+    csv_text = exporter.export_csv(candidates).decode("utf-8")
     csv_rows = list(csv.reader(io.StringIO(csv_text)))
     assert csv_rows[0] == [
         "cloze_sentence",
         "target_chunk",
         "contextual_meaning",
-        "tags",
     ]
     assert csv_rows[1][1] == "push back"
 
@@ -314,7 +302,6 @@ def test_end_to_end_use_cases_with_filesystem_adapters(tmp_path: Path) -> None:
             speaking_prompt=base.speaking_prompt,
             writing_prompt=base.writing_prompt,
             wcf_focus=base.wcf_focus,
-            anki_candidates=base.anki_candidates,
             audio=AudioUpload(filename="session.mp3", content=b"ID3-AUDIO"),
         )
     )
@@ -371,7 +358,16 @@ def test_end_to_end_use_cases_with_filesystem_adapters(tmp_path: Path) -> None:
         assert zf.read("2026-W52-D01/notes.md").decode("utf-8").startswith("## Recall")
         assert zf.read("2026-W52-D01/audio.mp3") == b"ID3-AUDIO"
 
-    tsv_result = exporter.execute(ExportFormat.ANKI_TSV, session_id=base.session_id)
+    tsv_result = exporter.execute(
+        ExportFormat.ANKI_TSV,
+        candidates=(
+            AnkiCandidate(
+                cloze_sentence="Could we {{c1::push the demo back}} to Friday?",
+                target_chunk="push the demo back",
+                contextual_meaning="postpone something later",
+            ),
+        ),
+    )
     assert b"push the demo back" in tsv_result.content
 
     progress_result = exporter.execute(ExportFormat.PROGRESS_CSV)

@@ -46,14 +46,6 @@ def _sample_payload(session_id: str = "2026-W52-D01") -> dict[str, Any]:
         "speaking_prompt": "Propose a timeline adjustment.",
         "writing_prompt": "Summarize next steps.",
         "wcf_focus": "Modal verbs",
-        "anki_candidates": [
-            {
-                "cloze_sentence": "Could we {{c1::push the demo back}} to Friday?",
-                "target_chunk": "push the demo back",
-                "contextual_meaning": "postpone something to a later date",
-                "audio_turn_order": 1,
-            }
-        ],
     }
 
 
@@ -103,31 +95,42 @@ def test_export_progress_csv_empty_and_populated(tmp_path: Path) -> None:
     assert rows[0]["notes"] == "Clear rhythm, minimal hesitation"
 
 
-def test_export_anki_tsv_headers_and_payload(tmp_path: Path) -> None:
+def test_export_standalone_anki_tsv_headers_and_payload(tmp_path: Path) -> None:
     client = _make_client(tmp_path)
-    client.post(
-        "/api/v1/sessions",
-        data={"payload_json": json.dumps(_sample_payload("anki-01"))},
-    )
 
-    resp = client.get("/api/v1/export/sessions/anki-01/anki.tsv")
+    resp = client.post(
+        "/api/v1/export/anki.tsv",
+        json=[
+            {
+                "cloze_sentence": "Could we {{c1::push the demo back}} to Friday?",
+                "target_chunk": "push the demo back",
+                "contextual_meaning": "postpone something to a later date",
+            }
+        ],
+    )
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "text/tab-separated-values; charset=utf-8"
-    assert (
-        resp.headers["content-disposition"] == 'attachment; filename="anki-01-anki.tsv"'
-    )
+    assert resp.headers["content-disposition"] == 'attachment; filename="anki.tsv"'
     rows = list(csv.reader(io.StringIO(resp.text), delimiter="\t"))
     assert rows == [
         [
             "Could we {{c1::push the demo back}} to Friday?",
             "push the demo back",
             "postpone something to a later date",
-            "session:anki-01 turn:1",
         ]
     ]
 
-    assert client.get("/api/v1/export/sessions/missing-01/anki.tsv").status_code == 404
-    assert client.get("/api/v1/export/sessions/bad..id/anki.tsv").status_code == 400
+    invalid_resp = client.post(
+        "/api/v1/export/anki.tsv",
+        json=[
+            {
+                "cloze_sentence": "   ",
+                "target_chunk": "push back",
+                "contextual_meaning": "postpone",
+            }
+        ],
+    )
+    assert invalid_resp.status_code == 422
 
 
 def test_export_bundle_zip_with_and_without_optional_files(tmp_path: Path) -> None:

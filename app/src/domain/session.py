@@ -85,15 +85,14 @@ class DialogueTurn:
 
 @dataclass(frozen=True, slots=True)
 class AnkiCandidate:
-    """Exportable cloze flashcard candidate derived from a session."""
+    """Standalone exportable cloze flashcard independent of study sessions."""
 
     cloze_sentence: str
     target_chunk: str
     contextual_meaning: str
-    audio_turn_order: int | None = None
 
     def __post_init__(self) -> None:
-        """Validate required cloze fields and optional turn reference."""
+        """Validate required cloze flashcard fields."""
         object.__setattr__(
             self,
             "cloze_sentence",
@@ -109,8 +108,6 @@ class AnkiCandidate:
             "contextual_meaning",
             require_non_empty_text(self.contextual_meaning, "contextual_meaning"),
         )
-        if self.audio_turn_order is not None:
-            _require_positive_int(self.audio_turn_order, "audio_turn_order")
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,12 +136,11 @@ class StudySession:
     speaking_prompt: str
     writing_prompt: str
     wcf_focus: str
-    anki_candidates: tuple[AnkiCandidate, ...] = ()
     has_audio: bool = False
     created_at: datetime = field(default_factory=_utc_now)
 
     def __post_init__(self) -> None:
-        """Enforce session invariants across prompts, turns, and candidates."""
+        """Enforce session invariants across prompts and turns."""
         object.__setattr__(self, "topic", require_non_empty_text(self.topic, "topic"))
         object.__setattr__(
             self,
@@ -182,19 +178,7 @@ class StudySession:
                 raise ValueError(f"Duplicate dialogue turn order: {turn.order}.")
             seen_orders.add(turn.order)
 
-        candidates_tuple = tuple(self.anki_candidates)
-        for candidate in candidates_tuple:
-            if (
-                candidate.audio_turn_order is not None
-                and candidate.audio_turn_order not in seen_orders
-            ):
-                raise ValueError(
-                    "Anki candidate references unknown audio_turn_order: "
-                    f"{candidate.audio_turn_order}."
-                )
-
         object.__setattr__(self, "turns", turns_tuple)
-        object.__setattr__(self, "anki_candidates", candidates_tuple)
 
     def with_audio(self, has_audio: bool) -> Self:
         """Return a copy of the session with updated audio availability."""

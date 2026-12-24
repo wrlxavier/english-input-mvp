@@ -238,7 +238,6 @@
     const apLevel = document.getElementById("ap-target-level");
     const apTopic = document.getElementById("ap-context-topic");
     const apChunks = document.getElementById("ap-target-chunks");
-    const apTurns = document.getElementById("ap-dialogue-turns");
     const apPreview = document.getElementById("ap-preview");
 
     function assembleAnkiPrompt() {
@@ -248,13 +247,11 @@
         (apTopic && apTopic.value.trim()) || "Everyday professional English";
       const chunks =
         (apChunks && apChunks.value.trim()) || "[List your target chunks]";
-      const turns = (apTurns && apTurns.value.trim()) || "None";
 
       apPreview.value = replaceAllTokens(data.anki_cards, {
         "{{TARGET_LEVEL}}": level,
         "{{CONTEXT_TOPIC}}": topic,
         "{{TARGET_CHUNKS}}": chunks,
-        "{{OPTIONAL_DIALOGUE_TURNS}}": turns,
       });
     }
 
@@ -273,7 +270,7 @@
       }
     }
 
-    for (const el of [apLevel, apTopic, apChunks, apTurns]) {
+    for (const el of [apLevel, apTopic, apChunks]) {
       if (el) {
         el.addEventListener("input", assembleAnkiPrompt);
         el.addEventListener("change", assembleAnkiPrompt);

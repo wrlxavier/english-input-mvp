@@ -113,24 +113,14 @@ class InMemoryProgressRepository:
 
 
 class FakeAnkiExporter:
-    def export_tsv(
-        self,
-        candidates: Sequence[AnkiCandidate],
-        *,
-        session_id: SessionId,
-    ) -> bytes:
+    def export_tsv(self, candidates: Sequence[AnkiCandidate]) -> bytes:
         lines = [
             f"{c.cloze_sentence}\t{c.target_chunk}\t{c.contextual_meaning}"
             for c in candidates
         ]
         return "\n".join(lines).encode("utf-8")
 
-    def export_csv(
-        self,
-        candidates: Sequence[AnkiCandidate],
-        *,
-        session_id: SessionId,
-    ) -> bytes:
+    def export_csv(self, candidates: Sequence[AnkiCandidate]) -> bytes:
         lines = [
             f'"{c.cloze_sentence}","{c.target_chunk}","{c.contextual_meaning}"'
             for c in candidates
@@ -179,14 +169,6 @@ def _sample_command(
         speaking_prompt="Order a drink.",
         writing_prompt="Write 3 sentences.",
         wcf_focus="Articles",
-        anki_candidates=(
-            AnkiCandidate(
-                cloze_sentence="Let's {{c1::grab}} a quick coffee.",
-                target_chunk="grab a quick coffee",
-                contextual_meaning="get a coffee quickly",
-                audio_turn_order=1,
-            ),
-        ),
         audio=audio,
     )
 
@@ -405,12 +387,19 @@ def test_export_data_dispatches_all_formats() -> None:
     assert "text/csv" in csv_export.media_type
     assert b"2026-W52-D01" in csv_export.content
 
-    tsv_export = exporter.execute(ExportFormat.ANKI_TSV, session_id=sid)
-    assert tsv_export.filename == "2026-W52-D01-anki.tsv"
+    cards = (
+        AnkiCandidate(
+            cloze_sentence="Let's {{c1::grab}} a quick coffee.",
+            target_chunk="grab a quick coffee",
+            contextual_meaning="get a coffee quickly",
+        ),
+    )
+    tsv_export = exporter.execute(ExportFormat.ANKI_TSV, candidates=cards)
+    assert tsv_export.filename == "anki.tsv"
     assert b"\tgrab a quick coffee\t" in tsv_export.content
 
-    anki_csv_export = exporter.execute(ExportFormat.ANKI_CSV, session_id=sid)
-    assert anki_csv_export.filename == "2026-W52-D01-anki.csv"
+    anki_csv_export = exporter.execute(ExportFormat.ANKI_CSV, candidates=cards)
+    assert anki_csv_export.filename == "anki.csv"
     assert b'"grab a quick coffee"' in anki_csv_export.content
 
     zip_export = exporter.execute(ExportFormat.SESSION_ZIP, session_id=sid)
@@ -424,13 +413,7 @@ def test_export_data_dispatches_all_formats() -> None:
     )
 
     with pytest.raises(ValueError, match="session_id is required"):
-        exporter.execute(ExportFormat.ANKI_TSV)
-
-    with pytest.raises(SessionNotFoundError):
-        exporter.execute(ExportFormat.ANKI_TSV, session_id=SessionId("missing"))
-
-    with pytest.raises(SessionNotFoundError):
-        exporter.execute(ExportFormat.ANKI_CSV, session_id=SessionId("missing"))
+        exporter.execute(ExportFormat.SESSION_ZIP)
 
     with pytest.raises(SessionNotFoundError):
         exporter.execute(ExportFormat.SESSION_ZIP, session_id=SessionId("missing"))

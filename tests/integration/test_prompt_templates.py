@@ -51,40 +51,29 @@ def test_weekly_session_prompt_example_imports_cleanly(tmp_path: Path) -> None:
     assert response.status_code == 201
     created = response.json()
     assert created["session_id"] == "2026-W53-D01"
+    assert "anki_candidates" not in created
     assert len(created["turns"]) >= 3
-    assert len(created["anki_candidates"]) >= 3
     for turn in created["turns"]:
         assert "/" in turn["slash_reading"]
         assert "{{c1::" in turn["cloze_text"]
 
 
-def test_anki_cards_prompt_example_imports_and_exports_tsv(tmp_path: Path) -> None:
-    session_payload: dict[str, Any] = json.loads(
-        _extract_last_json_fence(WEEKLY_PROMPT_PATH)
-    )
-    anki_candidates: list[dict[str, Any]] = json.loads(
+def test_anki_cards_prompt_example_exports_standalone_tsv(tmp_path: Path) -> None:
+    anki_cards: list[dict[str, Any]] = json.loads(
         _extract_last_json_fence(ANKI_PROMPT_PATH)
     )
-    assert len(anki_candidates) >= 1
-    for card in anki_candidates:
+    assert len(anki_cards) >= 1
+    for card in anki_cards:
         assert "{{c1::" in card["cloze_sentence"]
         assert "\t" not in card["cloze_sentence"]
         assert "\t" not in card["target_chunk"]
         assert "\t" not in card["contextual_meaning"]
+        assert "audio_turn_order" not in card
 
-    session_payload["session_id"] = "2026-W53-D02"
-    session_payload["anki_candidates"] = anki_candidates
     client = _make_client(tmp_path)
-
-    create_response = client.post(
-        "/api/v1/sessions",
-        data={"payload_json": json.dumps(session_payload)},
-    )
-    assert create_response.status_code == 201
-
-    export_response = client.get("/api/v1/export/sessions/2026-W53-D02/anki.tsv")
+    export_response = client.post("/api/v1/export/anki.tsv", json=anki_cards)
     assert export_response.status_code == 200
     lines = export_response.text.strip().splitlines()
-    assert len(lines) == len(anki_candidates)
+    assert len(lines) == len(anki_cards)
     for line in lines:
-        assert len(line.split("\t")) == 4
+        assert len(line.split("\t")) == 3

@@ -58,14 +58,6 @@ def _sample_payload(session_id: str = "2026-W52-D01") -> dict[str, Any]:
         "speaking_prompt": "Propose a realistic timeline adjustment.",
         "writing_prompt": "Write a short follow-up email.",
         "wcf_focus": "Modal verbs and conditionals",
-        "anki_candidates": [
-            {
-                "cloze_sentence": "Could we {{c1::push the demo back}} to Friday?",
-                "target_chunk": "push the demo back",
-                "contextual_meaning": "postpone something to a later date",
-                "audio_turn_order": 1,
-            }
-        ],
     }
 
 
@@ -116,7 +108,6 @@ def test_import_list_and_get_session_with_audio(tmp_path: Path) -> None:
             "target_level": "B2",
             "noticing_focus": "Hedging expressions",
             "turn_count": 2,
-            "anki_candidate_count": 1,
             "has_audio": True,
             "created_at": "2026-12-23T18:00:00Z",
         }

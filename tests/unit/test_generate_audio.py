@@ -73,7 +73,6 @@ def _write_session_json(path: Path, *, second_text: str = "Sounds great!") -> Pa
         "speaking_prompt": "Respond politely.",
         "writing_prompt": "Write a confirmation.",
         "wcf_focus": "Modals",
-        "anki_candidates": [],
     }
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
     return path

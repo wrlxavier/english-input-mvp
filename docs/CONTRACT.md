@@ -39,7 +39,6 @@ parsing and validating the JSON object.
 | `speaking_prompt` | `string` | Yes | Non-empty spoken output prompt linked to the session. |
 | `writing_prompt` | `string` | Yes | Non-empty written output prompt linked to the session. |
 | `wcf_focus` | `string` | Yes | Non-empty Written Corrective Feedback focus area. |
-| `anki_candidates` | `array<AnkiCandidate>` | No | Defaults to `[]`. Exportable cloze flashcard candidates. |
 | `has_audio` | `boolean` | Persisted | Managed by the server on import (`true` when an audio file was uploaded). Ignored on import input. |
 | `created_at` | `string` (ISO 8601) | Persisted | UTC timestamp assigned by the server on import. Ignored on import input. |
 
@@ -58,14 +57,16 @@ parsing and validating the JSON object.
 | `start_sec` | `number \| null` | No | Optional finite non-negative start timestamp in seconds. |
 | `end_sec` | `number \| null` | No | Optional finite non-negative end timestamp in seconds. If both are set, `end_sec >= start_sec`. |
 
-### `AnkiCandidate` Object
+### Standalone `AnkiCard` Object (Decoupled from `content.json`)
+
+Anki cards are generated and exported completely separately from study sessions
+via `POST /api/v1/export/anki.tsv` (accepting a JSON array of objects).
 
 | Field | Type | Required | Constraints / Notes |
 | --- | --- | --- | --- |
 | `cloze_sentence` | `string` | Yes | Non-empty sentence using Anki cloze syntax (e.g., `{{c1::...}}`). |
 | `target_chunk` | `string` | Yes | Non-empty target expression or collocation. |
-| `contextual_meaning` | `string` | Yes | Non-empty meaning/paraphrase grounded in the dialogue context. |
-| `audio_turn_order` | `integer \| null` | No | Optional positive integer referencing an existing `turns[].order`. |
+| `contextual_meaning` | `string` | Yes | Non-empty meaning/paraphrase grounded in context. |
 
 ### Complete Worked Example
 
@@ -104,20 +105,6 @@ parsing and validating the JSON object.
   "speaking_prompt": "Negotiate a two-day extension on a project deliverable while protecting quality.",
   "writing_prompt": "Write a 4-sentence Slack update confirming the new deadline and scope boundaries.",
   "wcf_focus": "Modal verbs and first conditional structures",
-  "anki_candidates": [
-    {
-      "cloze_sentence": "Could we {{c1::push the demo back}} to Friday?",
-      "target_chunk": "push the demo back",
-      "contextual_meaning": "reschedule something to a later date or time",
-      "audio_turn_order": 1
-    },
-    {
-      "cloze_sentence": "That works for me, {{c1::as long as}} we lock the scope today.",
-      "target_chunk": "as long as",
-      "contextual_meaning": "on the condition that",
-      "audio_turn_order": 2
-    }
-  ],
   "has_audio": true,
   "created_at": "2026-12-23T18:00:00+00:00"
 }
@@ -184,5 +171,5 @@ date,session_id,topic,structures_seen,listening_gaps,speaking_errors,writing_err
 | Endpoint | Content-Type | Filename | Format Details |
 | --- | --- | --- | --- |
 | `GET /api/v1/export/progress.csv` | `text/csv; charset=utf-8` | `progress.csv` | Full longitudinal progress log with header row. |
-| `GET /api/v1/export/sessions/{session_id}/anki.tsv` | `text/tab-separated-values; charset=utf-8` | `<session_id>-anki.tsv` | Headerless UTF-8 TSV with 4 columns: `cloze_sentence`, `target_chunk`, `contextual_meaning`, `tags` (space-separated `session:<id>` and optional `turn:<n>`). Literal tabs inside cells are normalized to spaces. |
+| `POST /api/v1/export/anki.tsv` | `text/tab-separated-values; charset=utf-8` | `anki.tsv` | Converts a standalone JSON array of `AnkiCard` objects into headerless UTF-8 TSV with 3 columns: `cloze_sentence`, `target_chunk`, `contextual_meaning`. Literal tabs inside cells are normalized to spaces. |
 | `GET /api/v1/export/sessions/{session_id}/bundle.zip` | `application/zip` | `<session_id>.zip` | ZIP archive containing `<session_id>/content.json`, plus `<session_id>/notes.md` and `<session_id>/audio.<ext>` when present. |

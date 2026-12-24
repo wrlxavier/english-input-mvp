@@ -56,14 +56,6 @@ def _sample_payload(session_id: str = "2026-W52-D01") -> dict[str, Any]:
         "speaking_prompt": "Negotiate a two-day extension on a deliverable.",
         "writing_prompt": "Write a 4-sentence Slack update confirming the deadline.",
         "wcf_focus": "Modal verbs and first conditional structures",
-        "anki_candidates": [
-            {
-                "cloze_sentence": "Could we {{c1::push the demo back}} to Friday?",
-                "target_chunk": "push the demo back",
-                "contextual_meaning": "postpone something to a later date",
-                "audio_turn_order": 1,
-            }
-        ],
     }
 
 
@@ -114,8 +106,8 @@ def test_home_page_lists_sessions_with_badges_and_links(tmp_path: Path) -> None:
     assert "Audio" in body
     assert "No audio" in body
     assert "/study/with-audio-01" in body
-    assert "/api/v1/export/sessions/with-audio-01/anki.tsv" in body
     assert "/api/v1/export/sessions/with-audio-01/bundle.zip" in body
+    assert "/api/v1/export/sessions/with-audio-01/anki.tsv" not in body
 
 
 def test_prompts_page_renders_prompt_builder_fields_and_templates(

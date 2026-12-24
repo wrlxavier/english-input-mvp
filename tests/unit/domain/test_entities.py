@@ -44,7 +44,6 @@ def _make_turn(
 def _make_session(
     *,
     turns: tuple[DialogueTurn, ...] | None = None,
-    anki_candidates: tuple[AnkiCandidate, ...] = (),
     topic: str = "Coffee shop small talk",
 ) -> StudySession:
     return StudySession(
@@ -56,7 +55,6 @@ def _make_session(
         speaking_prompt="Order a drink and ask about wait time.",
         writing_prompt="Summarize the conversation in 3 sentences.",
         wcf_focus="Articles and prepositions",
-        anki_candidates=anki_candidates,
         has_audio=False,
         created_at=datetime(2026, 12, 23, 12, 0, tzinfo=UTC),
     )
@@ -179,27 +177,15 @@ class TestDialogueTurn:
 
 
 class TestAnkiCandidate:
-    def test_strips_fields_and_accepts_optional_turn_order(self) -> None:
+    def test_strips_fields(self) -> None:
         candidate = AnkiCandidate(
             cloze_sentence="  Let's {{c1::wrap up}} now. ",
             target_chunk=" wrap up ",
             contextual_meaning=" finish a meeting ",
-            audio_turn_order=2,
         )
         assert candidate.cloze_sentence == "Let's {{c1::wrap up}} now."
         assert candidate.target_chunk == "wrap up"
         assert candidate.contextual_meaning == "finish a meeting"
-        assert candidate.audio_turn_order == 2
-
-    @pytest.mark.parametrize("bad_order", [0, -3, True])
-    def test_rejects_invalid_audio_turn_order(self, bad_order: int) -> None:
-        with pytest.raises(ValueError, match="audio_turn_order"):
-            AnkiCandidate(
-                cloze_sentence="Let's {{c1::wrap up}} now.",
-                target_chunk="wrap up",
-                contextual_meaning="finish",
-                audio_turn_order=bad_order,
-            )
 
     @pytest.mark.parametrize(
         "field",
@@ -219,16 +205,9 @@ class TestAnkiCandidate:
 class TestStudySession:
     def test_creates_valid_session_and_toggles_audio(self) -> None:
         turn = _make_turn(order=1)
-        candidate = AnkiCandidate(
-            cloze_sentence="I'd like to {{c1::grab a coffee}}.",
-            target_chunk="grab a coffee",
-            contextual_meaning="get a coffee quickly",
-            audio_turn_order=1,
-        )
         session = _make_session(
             topic="  Morning coffee  ",
             turns=(turn,),
-            anki_candidates=(candidate,),
         )
         assert session.topic == "Morning coffee"
         assert session.has_audio is False
@@ -247,16 +226,6 @@ class TestStudySession:
     def test_rejects_duplicate_turn_orders(self) -> None:
         with pytest.raises(ValueError, match="Duplicate dialogue turn order: 1"):
             _make_session(turns=(_make_turn(order=1), _make_turn(order=1)))
-
-    def test_rejects_unknown_anki_audio_turn_order(self) -> None:
-        candidate = AnkiCandidate(
-            cloze_sentence="I'd like to {{c1::grab a coffee}}.",
-            target_chunk="grab a coffee",
-            contextual_meaning="get a coffee quickly",
-            audio_turn_order=9,
-        )
-        with pytest.raises(ValueError, match="unknown audio_turn_order: 9"):
-            _make_session(turns=(_make_turn(order=1),), anki_candidates=(candidate,))
 
     @pytest.mark.parametrize(
         "field",

@@ -230,3 +230,230 @@ def test_calculate_timings_accounts_for_pauses() -> None:
         (2, 1.75, 3.75),
         (3, 4.25, 5.0),
     ]
+
+
+def test_main_loads_env_defaults_and_infers_output_dir(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for key in list(generate_audio._VOICE_SETTING_ENV_MAP):
+        monkeypatch.delenv(key[0], raising=False)
+    for key in (
+        "ELEVENLABS_API_KEY",
+        "ELEVENLABS_VOICE_SLOT_A",
+        "ELEVENLABS_VOICE_SLOT_B",
+        "ELEVENLABS_DEFAULT_VOICE_ID",
+        "ELEVENLABS_MODEL_ID",
+        "ELEVENLABS_OUTPUT_FORMAT",
+        "ELEVENLABS_PAUSE_SEC",
+        "ELEVENLABS_OUTPUT_FILENAME",
+        "ELEVENLABS_WRITE_TIMESTAMPS",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    session_dir = tmp_path / "session_dir"
+    session_dir.mkdir()
+    session_json = _write_session_json(session_dir / "content.json")
+    env_file = tmp_path / ".env"
+    secret_key = "super-secret-elevenlabs-key"
+    env_file.write_text(
+        "\n".join(
+            [
+                f"ELEVENLABS_API_KEY={secret_key}",
+                "ELEVENLABS_VOICE_SLOT_A=env-voice-a",
+                "ELEVENLABS_VOICE_SLOT_B=env-voice-b",
+                "ELEVENLABS_MODEL_ID=eleven_flash_v2_5",
+                "ELEVENLABS_OUTPUT_FORMAT=mp3_22050_32",
+                "ELEVENLABS_PAUSE_SEC=0.75",
+                "ELEVENLABS_OUTPUT_FILENAME=dialogue.mp3",
+                "ELEVENLABS_WRITE_TIMESTAMPS=true",
+                "ELEVENLABS_STABILITY=0.45",
+                "ELEVENLABS_SIMILARITY_BOOST=0.8",
+                "ELEVENLABS_STYLE=0.1",
+                "ELEVENLABS_SPEED=0.95",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    client = FakeHttpClient()
+    exit_code = generate_audio.main(
+        [str(session_json), "--env-file", str(env_file)],
+        http_client=client,
+        concat_fn=_fake_concat,
+        duration_fn=lambda path: 1.5 if path.name == "turn_01.mp3" else 1.0,
+    )
+
+    assert exit_code == 0
+    captured = capsys.readouterr()
+    assert secret_key not in captured.out
+    assert secret_key not in captured.err
+
+    output_path = session_dir / "dialogue.mp3"
+    assert output_path.is_file()
+    assert output_path.read_bytes().startswith(b"PAUSE=0.75:")
+    assert len(client.calls) == 2
+    assert "/env-voice-a?" in client.calls[0]["url"]
+    assert "output_format=mp3_22050_32" in client.calls[0]["url"]
+    assert client.calls[0]["payload"]["model_id"] == "eleven_flash_v2_5"
+    assert client.calls[0]["payload"]["voice_settings"] == {
+        "stability": 0.45,
+        "similarity_boost": 0.8,
+        "style": 0.1,
+        "speed": 0.95,
+    }
+    updated = json.loads(session_json.read_text(encoding="utf-8"))
+    assert updated["turns"][0]["start_sec"] == 0.0
+    assert updated["turns"][0]["end_sec"] == 1.5
+    assert updated["turns"][1]["start_sec"] == 2.25
+    assert updated["turns"][1]["end_sec"] == 3.25
+
+
+def test_cli_flags_override_env_defaults(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+    monkeypatch.delenv("ELEVENLABS_MODEL_ID", raising=False)
+    monkeypatch.delenv("ELEVENLABS_OUTPUT_FORMAT", raising=False)
+    monkeypatch.delenv("ELEVENLABS_PAUSE_SEC", raising=False)
+    monkeypatch.delenv("ELEVENLABS_OUTPUT_FILENAME", raising=False)
+    monkeypatch.delenv("ELEVENLABS_WRITE_TIMESTAMPS", raising=False)
+
+    session_dir = tmp_path / "session_dir"
+    session_dir.mkdir()
+    session_json = _write_session_json(session_dir / "content.json")
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                "ELEVENLABS_API_KEY=env-key",
+                "ELEVENLABS_VOICE_SLOT_A=env-voice-a",
+                "ELEVENLABS_VOICE_SLOT_B=env-voice-b",
+                "ELEVENLABS_MODEL_ID=env-model",
+                "ELEVENLABS_OUTPUT_FORMAT=mp3_22050_32",
+                "ELEVENLABS_PAUSE_SEC=0.9",
+                "ELEVENLABS_OUTPUT_FILENAME=env.mp3",
+                "ELEVENLABS_WRITE_TIMESTAMPS=true",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    client = FakeHttpClient()
+    custom_out = tmp_path / "custom_out"
+    exit_code = generate_audio.main(
+        [
+            str(session_json),
+            str(custom_out),
+            "--env-file",
+            str(env_file),
+            "--voice-map",
+            "voice_slot_A=cli-voice-a",
+            "--model-id",
+            "cli-model",
+            "--output-format",
+            "mp3_44100_192",
+            "--pause-sec",
+            "0.25",
+            "--output-filename",
+            "override.mp3",
+            "--no-write-timestamps",
+        ],
+        http_client=client,
+        concat_fn=_fake_concat,
+    )
+
+    assert exit_code == 0
+    override_path = custom_out / "override.mp3"
+    assert override_path.is_file()
+    assert override_path.read_bytes().startswith(b"PAUSE=0.25:")
+    assert "/cli-voice-a?" in client.calls[0]["url"]
+    assert "/env-voice-b?" in client.calls[1]["url"]
+    assert "output_format=mp3_44100_192" in client.calls[0]["url"]
+    assert client.calls[0]["payload"]["model_id"] == "cli-model"
+    assert "voice_settings" not in client.calls[0]["payload"]
+    updated = json.loads(session_json.read_text(encoding="utf-8"))
+    assert "start_sec" not in updated["turns"][0]
+
+
+def test_secret_api_key_is_redacted_in_errors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    secret_key = "el-very-secret-token-999"
+    monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
+
+    class FailingClient:
+        def post_json(
+            self,
+            url: str,
+            *,
+            headers: Mapping[str, str],
+            payload: Mapping[str, Any],
+        ) -> bytes:
+            raise RuntimeError(f"Bad request echoing key {secret_key}")
+
+    session_json = _write_session_json(tmp_path / "content.json")
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                f"ELEVENLABS_API_KEY={secret_key}",
+                "ELEVENLABS_DEFAULT_VOICE_ID=fallback",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(RuntimeError) as exc_info:
+        generate_audio.main(
+            [str(session_json), "--env-file", str(env_file)],
+            http_client=FailingClient(),
+            concat_fn=_fake_concat,
+        )
+
+    assert secret_key not in str(exc_info.value)
+    assert "[REDACTED]" in str(exc_info.value)
+
+
+def test_resolve_synthesis_config_rejects_invalid_env_values() -> None:
+    with pytest.raises(ValueError, match="ELEVENLABS_PAUSE_SEC"):
+        generate_audio.resolve_synthesis_config({"ELEVENLABS_PAUSE_SEC": "abc"})
+    with pytest.raises(ValueError, match="ELEVENLABS_WRITE_TIMESTAMPS"):
+        generate_audio.resolve_synthesis_config(
+            {"ELEVENLABS_WRITE_TIMESTAMPS": "maybe"}
+        )
+    with pytest.raises(ValueError, match="ELEVENLABS_STABILITY"):
+        generate_audio.resolve_synthesis_config({"ELEVENLABS_STABILITY": "bad"})
+
+
+def test_voice_settings_change_invalidates_turn_cache(tmp_path: Path) -> None:
+    session_json = _write_session_json(tmp_path / "content.json")
+    output_dir = tmp_path / "audio_out"
+    client = FakeHttpClient()
+    voice_map = {"voice_slot_a": "id-A", "voice_slot_b": "id-B"}
+
+    generate_audio.generate_session_audio(
+        session_json_path=session_json,
+        output_dir=output_dir,
+        api_key="key",
+        voice_map=voice_map,
+        voice_settings={"stability": 0.5},
+        http_client=client,
+        concat_fn=_fake_concat,
+    )
+    assert len(client.calls) == 2
+
+    second = generate_audio.generate_session_audio(
+        session_json_path=session_json,
+        output_dir=output_dir,
+        api_key="key",
+        voice_map=voice_map,
+        voice_settings={"stability": 0.8},
+        http_client=client,
+        concat_fn=_fake_concat,
+    )
+    assert second.synthesized_turns == ("turn_01.mp3", "turn_02.mp3")
+    assert len(client.calls) == 4

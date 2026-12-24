@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{% block title %}English Input{% endblock %}</title>
+    <title>{% block title %}English Input — Material Generator{% endblock %}</title>
     <link rel="stylesheet" href="{{ url_for('static', path='styles.css') }}" />
   </head>
   <body>
@@ -13,29 +13,15 @@
           <span class="brand-mark" aria-hidden="true">EI</span>
           <span class="brand-text">English Input</span>
         </a>
-        <nav class="site-nav" aria-label="Primary">
-          <a
-            href="/"
-            class="nav-link{% if active_nav == 'sessions' %} is-active{% endif %}"
-          >
-            Sessions
-          </a>
-          <a
-            href="/prompts"
-            class="nav-link{% if active_nav == 'prompts' %} is-active{% endif %}"
-          >
-            Prompts
-          </a>
-          <a
-            href="/import"
-            class="nav-link{% if active_nav == 'import' %} is-active{% endif %}"
-          >
-            Import Material
-          </a>
-          <a href="/api/v1/export/progress.csv" class="nav-link nav-export">
-            Export progress.csv
-          </a>
-        </nav>
+        <div class="header-meta">
+          {% if audio_configured is defined %}
+            {% if audio_configured %}
+              <span class="status-pill status-ready">Audio ready</span>
+            {% else %}
+              <span class="status-pill status-warn">Prompt Builder only</span>
+            {% endif %}
+          {% endif %}
+        </div>
       </div>
     </header>
 
@@ -45,8 +31,8 @@
 
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>Local-first active English study</span>
-        <a href="/api/v1/export/progress.csv">Download progress.csv</a>
+        <span>Stateless offline study material generator &middot; No data stored</span>
+        <a href="/docs">OpenAPI docs</a>
       </div>
     </footer>
 

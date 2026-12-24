@@ -89,7 +89,7 @@ def test_health_endpoint_stays_intact() -> None:
 
 
 def test_generate_bundle_accepts_fenced_form_payload_and_returns_zip() -> None:
-    fake_audio = FakeAudioSynthesizer(b"ID3-dialogue")
+    fake_audio = FakeAudioSynthesizer(payload=b"ID3-dialogue")
     client = _make_client(fake_audio)
     fenced = f"```json\n{json.dumps(_sample_payload(), indent=2)}\n```"
 

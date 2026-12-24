@@ -2,84 +2,91 @@ from pathlib import Path
 
 import pytest
 
-from presentation.parsing import parse_json_array
 from presentation.prompt_templates import (
-    build_anki_cards_prompt,
+    build_study_material_prompt,
     extract_prompt_text_block,
-    load_prompt_templates,
+    format_speaker_slots,
+    load_study_material_template,
 )
 
 pytestmark = pytest.mark.unit
 
 
-def test_load_prompt_templates_reads_repo_templates() -> None:
-    loaded = load_prompt_templates()
+def test_load_study_material_template_reads_repo_template() -> None:
+    template = load_study_material_template()
 
-    assert "{{SESSION_ID}}" not in loaded.weekly_session
-    assert "{{TARGET_TOPIC}}" in loaded.weekly_session
-    assert "{{PROGRESS_CSV_ROWS}}" in loaded.weekly_session
-    assert "voice_slot_A" in loaded.weekly_session
-    assert "anki_candidates" in loaded.weekly_session
-    assert "front_sentence" in loaded.weekly_session
-    assert "pronunciation_ipa" in loaded.weekly_session
-    assert "usage_explanation" in loaded.weekly_session
-    assert "cloze_sentence" not in loaded.weekly_session
-    assert "contextual_meaning" not in loaded.weekly_session
+    for placeholder in (
+        "{{TARGET_TOPIC}}",
+        "{{TARGET_LEVEL}}",
+        "{{SPEAKER_COUNT}}",
+        "{{TURN_COUNT}}",
+        "{{NOTICING_FOCUS}}",
+        "{{SPEAKER_SLOTS}}",
+        "{{EXTRA_INSTRUCTIONS}}",
+    ):
+        assert placeholder in template
 
-    assert "{{TARGET_LEVEL}}" in loaded.anki_cards
-    assert "{{CONTEXT_TOPIC}}" in loaded.anki_cards
-    assert "{{TARGET_CHUNKS}}" in loaded.anki_cards
-    assert "MONOLINGUAL ONLY" in loaded.anki_cards
-    assert "front_sentence" in loaded.anki_cards
-    assert "pronunciation_ipa" in loaded.anki_cards
-    assert "synonyms" in loaded.anki_cards
-    assert "usage_explanation" in loaded.anki_cards
-    assert "cloze_sentence" not in loaded.anki_cards
-    assert "contextual_meaning" not in loaded.anki_cards
-    assert "MONOLINGUAL ONLY" in loaded.weekly_session
+    assert "voice_slot_A" in template
+    assert "voice_slot_B" in template
+    assert "anki_candidates" not in template or "Do NOT include" in template
+    assert "{{PROGRESS_CSV_ROWS}}" not in template
 
 
-def test_build_anki_cards_prompt_interpolates_inputs() -> None:
-    prompt = build_anki_cards_prompt(
+def test_format_speaker_slots_supports_monologue_dialogue_and_group() -> None:
+    assert "monologue" in format_speaker_slots(1)
+    assert "voice_slot_A" in format_speaker_slots(1)
+    assert "voice_slot_B" not in format_speaker_slots(1)
+
+    dialogue = format_speaker_slots(2)
+    assert "voice_slot_A" in dialogue
+    assert "voice_slot_B" in dialogue
+
+    group = format_speaker_slots(3)
+    assert "3 speakers" in group
+    assert "voice_slot_A" in group
+    assert "voice_slot_B" in group
+
+    with pytest.raises(ValueError, match="positive integer"):
+        format_speaker_slots(0)
+
+
+def test_build_study_material_prompt_interpolates_all_placeholders() -> None:
+    prompt = build_study_material_prompt(
+        topic="Negotiating deadlines",
         target_level="B2",
-        context_topic="Remote engineering standups",
-        target_chunks=["hold off on", "as long as"],
+        speakers_count=1,
+        turns_count=6,
+        noticing_focus="Hedging expressions",
+        extra_instructions="Keep turns concise.",
     )
 
+    assert "- target_topic: Negotiating deadlines" in prompt
     assert "- target_level: B2" in prompt
-    assert "- context_topic: Remote engineering standups" in prompt
-    assert "- hold off on\n- as long as" in prompt
-    assert "{{TARGET_LEVEL}}" not in prompt
-    assert "{{CONTEXT_TOPIC}}" not in prompt
-    assert "{{TARGET_CHUNKS}}" not in prompt
+    assert "- speakers_count: 1" in prompt
+    assert "- desired_turn_count: 6" in prompt
+    assert "- noticing_focus: Hedging expressions" in prompt
+    assert "- extra_instructions: Keep turns concise." in prompt
+    for placeholder in (
+        "{{TARGET_TOPIC}}",
+        "{{TARGET_LEVEL}}",
+        "{{SPEAKER_COUNT}}",
+        "{{TURN_COUNT}}",
+        "{{NOTICING_FOCUS}}",
+        "{{SPEAKER_SLOTS}}",
+        "{{EXTRA_INSTRUCTIONS}}",
+    ):
+        assert placeholder not in prompt
+
+
+def test_build_study_material_prompt_validates_inputs() -> None:
+    with pytest.raises(ValueError, match="topic"):
+        build_study_material_prompt(topic="   ")
 
     with pytest.raises(ValueError, match="target_level"):
-        build_anki_cards_prompt(
-            target_level="   ",
-            context_topic="Standups",
-            target_chunks=["hold off on"],
-        )
+        build_study_material_prompt(topic="Travel", target_level="  ")
 
-    with pytest.raises(ValueError, match="target_chunks"):
-        build_anki_cards_prompt(
-            target_level="B2",
-            context_topic="Standups",
-            target_chunks=["   "],
-        )
-
-
-def test_parse_json_array_strips_fences_and_validates() -> None:
-    parsed = parse_json_array('```json\n[{"front_sentence": "Hi"}]\n```')
-    assert parsed == [{"front_sentence": "Hi"}]
-
-    with pytest.raises(ValueError, match="must not be empty"):
-        parse_json_array("   ")
-
-    with pytest.raises(ValueError, match="top-level array"):
-        parse_json_array('{"not": "an array"}')
-
-    with pytest.raises(ValueError, match="Malformed JSON"):
-        parse_json_array("[invalid")
+    with pytest.raises(ValueError, match="turns_count"):
+        build_study_material_prompt(topic="Travel", turns_count=0)
 
 
 def test_extract_prompt_text_block_raises_when_missing(tmp_path: Path) -> None:

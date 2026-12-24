@@ -28,6 +28,14 @@
       <h1 class="page-title">{{ session.topic }}</h1>
     </div>
     <div class="header-actions">
+      <button
+        id="study-guide-open-btn"
+        type="button"
+        class="btn btn-secondary btn-sm"
+        data-help-topic="overview"
+      >
+        How it works (?)
+      </button>
       <a class="btn btn-ghost btn-sm" href="/api/v1/export/sessions/{{ sid }}/anki.tsv">
         Anki TSV
       </a>
@@ -212,7 +220,18 @@
     >
       <div class="panel-header">
         <div>
-          <h2>1. Diagnostic / Dictation Cloze</h2>
+          <div class="heading-with-help">
+            <h2>1. Diagnostic / Dictation Cloze</h2>
+            <button
+              type="button"
+              class="help-trigger"
+              data-help-topic="cloze"
+              aria-label="Help: Diagnostic / Dictation Cloze"
+              title="Why this step works"
+            >
+              ?
+            </button>
+          </div>
           <p class="panel-desc">
             Listen first and fill in the missing chunks. The exact transcript stays hidden until you check your answers.
           </p>
@@ -275,7 +294,18 @@
     >
       <div class="panel-header">
         <div>
-          <h2>2. Slash Reading</h2>
+          <div class="heading-with-help">
+            <h2>2. Slash Reading</h2>
+            <button
+              type="button"
+              class="help-trigger"
+              data-help-topic="slash"
+              aria-label="Help: Slash Reading"
+              title="Why this step works"
+            >
+              ?
+            </button>
+          </div>
           <p class="panel-desc">
             Read each phrase chunk for meaning, rhythm, and natural breath pauses.
           </p>
@@ -312,7 +342,18 @@
     >
       <div class="focus-panel-inner">
         <p class="eyebrow">Transcript Hidden</p>
-        <h2>3. Mumbling</h2>
+        <div class="heading-with-help heading-centered">
+          <h2>3. Mumbling</h2>
+          <button
+            type="button"
+            class="help-trigger"
+            data-help-topic="mumbling"
+            aria-label="Help: Mumbling"
+            title="Why this step works"
+          >
+            ?
+          </button>
+        </div>
         <p class="focus-desc">
           Close your eyes or look away from the screen. Track the melody, stress, and linked sounds softly without reading any text.
         </p>
@@ -336,7 +377,18 @@
     >
       <div class="panel-header">
         <div>
-          <h2>4. Parallel Reading</h2>
+          <div class="heading-with-help">
+            <h2>4. Parallel Reading</h2>
+            <button
+              type="button"
+              class="help-trigger"
+              data-help-topic="parallel"
+              aria-label="Help: Parallel Reading"
+              title="Why this step works"
+            >
+              ?
+            </button>
+          </div>
           <p class="panel-desc">
             Read aloud simultaneously with the audio using the phrase boundaries to match pace and intonation.
           </p>
@@ -373,7 +425,18 @@
     >
       <div class="focus-panel-inner">
         <p class="eyebrow">Transcript Hidden</p>
-        <h2>5. Pure Shadowing</h2>
+        <div class="heading-with-help heading-centered">
+          <h2>5. Pure Shadowing</h2>
+          <button
+            type="button"
+            class="help-trigger"
+            data-help-topic="shadowing"
+            aria-label="Help: Pure Shadowing"
+            title="Why this step works"
+          >
+            ?
+          </button>
+        </div>
         <p class="focus-desc">
           Audio-only tracking. Speak a split second behind the speaker and aim for <strong>70%–80%</strong> accuracy and smooth flow.
         </p>
@@ -406,14 +469,36 @@
     hidden
   >
     <div class="noticing-banner" id="noticing-banner" role="note">
-      <p class="noticing-label">Noticing Focus</p>
+      <div class="heading-with-help">
+        <p class="noticing-label">Noticing Focus</p>
+        <button
+          type="button"
+          class="help-trigger help-trigger-sm"
+          data-help-topic="noticing"
+          aria-label="Help: Noticing Focus"
+          title="Why noticing works"
+        >
+          ?
+        </button>
+      </div>
       <p class="noticing-text">{{ session.noticing_focus }}</p>
     </div>
 
     <div class="card reading-card">
       <div class="panel-header">
         <div>
-          <h2>Active Reading &amp; Closed-Book Free Recall</h2>
+          <div class="heading-with-help">
+            <h2>Active Reading &amp; Closed-Book Free Recall</h2>
+            <button
+              type="button"
+              class="help-trigger"
+              data-help-topic="recall"
+              aria-label="Help: Closed-Book Free Recall"
+              title="Why free recall works"
+            >
+              ?
+            </button>
+          </div>
           <p class="panel-desc">
             Read actively with the noticing focus in mind, then hide the text and reconstruct the ideas from memory.
           </p>
@@ -603,6 +688,8 @@
       </div>
     </form>
   </section>
+
+  {% include "partials/study_guide_dialog.html" %}
 
   <script type="application/json" id="study-session-data">{{ client_payload | tojson }}</script>
 {% endblock %}

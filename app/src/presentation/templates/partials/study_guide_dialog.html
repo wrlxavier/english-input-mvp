@@ -1,0 +1,161 @@
+<dialog
+  id="study-guide-dialog"
+  class="guide-dialog"
+  aria-labelledby="study-guide-title"
+>
+  <div class="guide-dialog-inner">
+    <header class="guide-header">
+      <div>
+        <p class="eyebrow">Active Study Protocol</p>
+        <h2 id="study-guide-title" class="guide-title">How It Works &amp; Why</h2>
+      </div>
+      <button
+        id="study-guide-close-btn"
+        type="button"
+        class="btn btn-ghost btn-sm"
+        aria-label="Close study guide"
+      >
+        Close
+      </button>
+    </header>
+
+    <nav class="guide-nav" aria-label="Study guide sections">
+      <button type="button" class="guide-nav-btn" data-guide-jump="overview">Overview</button>
+      <button type="button" class="guide-nav-btn" data-guide-jump="cloze">1. Cloze</button>
+      <button type="button" class="guide-nav-btn" data-guide-jump="slash">2. Slash</button>
+      <button type="button" class="guide-nav-btn" data-guide-jump="mumbling">3. Mumbling</button>
+      <button type="button" class="guide-nav-btn" data-guide-jump="parallel">4. Parallel</button>
+      <button type="button" class="guide-nav-btn" data-guide-jump="shadowing">5. Shadowing</button>
+      <button type="button" class="guide-nav-btn" data-guide-jump="noticing">Noticing</button>
+      <button type="button" class="guide-nav-btn" data-guide-jump="recall">Free Recall</button>
+    </nav>
+
+    <div class="guide-body">
+      <article class="guide-section" data-guide-section="overview">
+        <h3>Overview — Why Passive Input Isn't Enough</h3>
+        <p class="guide-block">
+          <strong>Declarative vs. Procedural balance:</strong> Knowing grammar rules
+          (<em>declarative</em> knowledge) does not automatically let you speak or
+          understand fast speech in real time (<em>procedural</em> skill). Active
+          retrieval and acoustic-motor repetition turn explicit knowledge into fluent
+          habits.
+        </p>
+        <p class="guide-block">
+          <strong>Comprehensible input (<em>i + 1</em>):</strong> Each session keeps
+          most of the language immediately understandable while introducing a small
+          stretch of new collocations, weak forms, or structures so your brain stays
+          challenged without shutting down.
+        </p>
+        <p class="guide-block">
+          <strong>The 80/20 production heuristic:</strong> Dedicate roughly 80% of
+          effort to high-value input/active processing and 20% to focused speaking
+          and writing output prompts where real gaps surface quickly.
+        </p>
+      </article>
+
+      <article class="guide-section" data-guide-section="cloze">
+        <h3>Step 1 — Diagnostic / Dictation Cloze</h3>
+        <p class="guide-block">
+          <strong>What to do:</strong> Listen to the audio before reading the
+          transcript and fill in each missing phrase. Check answers and inspect the
+          word-level diff.
+        </p>
+        <p class="guide-block">
+          <strong>Why it works:</strong> Builds bottom-up listening accuracy by
+          forcing you to notice connected speech, linking, contractions, and weak
+          forms instead of guessing from text.
+        </p>
+      </article>
+
+      <article class="guide-section" data-guide-section="slash">
+        <h3>Step 2 — Slash Reading</h3>
+        <p class="guide-block">
+          <strong>What to do:</strong> Read through each marked phrase chunk
+          (delimited by <code>/</code>) and verify you understand the meaning of
+          every thought group in real time.
+        </p>
+        <p class="guide-block">
+          <strong>Why it works:</strong> Segmenting text into meaning chunks
+          (Takizawa, 2002) trains direct comprehension at natural reading speed and
+          breaks the habit of word-by-word translation.
+        </p>
+      </article>
+
+      <article class="guide-section" data-guide-section="mumbling">
+        <h3>Step 3 — Mumbling</h3>
+        <p class="guide-block">
+          <strong>What to do:</strong> Keep the transcript hidden and repeat the
+          sounds softly or sub-vocally as you listen, tracking stress, rhythm, and
+          melody.
+        </p>
+        <p class="guide-block">
+          <strong>Why it works:</strong> Without visual text as a crutch, your
+          working memory relies on the phonological loop (Baddeley) and builds
+          direct acoustic-motor mapping between what you hear and what you articulate.
+        </p>
+      </article>
+
+      <article class="guide-section" data-guide-section="parallel">
+        <h3>Step 4 — Parallel Reading</h3>
+        <p class="guide-block">
+          <strong>What to do:</strong> Read aloud simultaneously with the speaker
+          while following the slash-marked text, matching pace, pauses, and
+          intonation cues.
+        </p>
+        <p class="guide-block">
+          <strong>Why it works:</strong> Connects written spelling to reduced spoken
+          realizations so your brain maps how real English sounds onto the chunks
+          you recognize visually.
+        </p>
+      </article>
+
+      <article class="guide-section" data-guide-section="shadowing">
+        <h3>Step 5 — Pure Shadowing</h3>
+        <p class="guide-block">
+          <strong>What to do:</strong> Audio only — hide the text and echo the
+          speaker a split second behind. Aim for <strong>70%–80%</strong> accuracy
+          and continuous flow rather than stopping for every missed word.
+        </p>
+        <p class="guide-block">
+          <strong>Why it works:</strong> Pressures real-time speech processing and
+          proceduralizes rhythm, connected speech, and automatic articulation without
+          falling back to subtitles.
+        </p>
+      </article>
+
+      <article class="guide-section" data-guide-section="noticing">
+        <h3>Active Reading — Noticing Focus</h3>
+        <p class="guide-block">
+          <strong>What to do:</strong> Read the dialogue actively while watching for
+          the single highlighted target (e.g., hedging phrases, weak forms, or
+          conditionals).
+        </p>
+        <p class="guide-block">
+          <strong>Why it works:</strong> Counteracts L1 associative blocking
+          (Schmidt, 1990; Ellis): because your first language filters out subtle L2
+          features automatically, consciously attending to one form at a time makes
+          it acquirable.
+        </p>
+      </article>
+
+      <article class="guide-section" data-guide-section="recall">
+        <h3>Closed-Book Free Recall</h3>
+        <p class="guide-block">
+          <strong>What to do:</strong> Click <em>Start Free Recall</em> to blur the
+          original text, write everything you remember in your own words, then save
+          and compare side by side.
+        </p>
+        <p class="guide-block">
+          <strong>Why it works:</strong> Leverages Retrieval Practice and the
+          Testing Effect (Roediger &amp; Karpicke, 2006) to fight the
+          <em>illusion of fluency</em> — exposing what you genuinely retained before
+          re-reading the source.
+        </p>
+      </article>
+    </div>
+
+    <footer class="guide-footer">
+      <span class="field-hint">Press <kbd>Esc</kbd> to close</span>
+    </footer>
+  </div>
+</dialog>

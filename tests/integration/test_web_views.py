@@ -272,3 +272,44 @@ def test_study_page_renders_noticing_recall_prompts_and_log_form(
     assert 'name="writing_errors"' in body
     assert 'name="notes"' in body
     assert 'id="log-feedback"' in body
+
+
+def test_study_page_renders_contextual_study_guide_and_triggers(
+    tmp_path: Path,
+) -> None:
+    client = _make_client(tmp_path)
+    client.post(
+        "/api/v1/sessions",
+        data={"payload_json": json.dumps(_sample_payload("guide-01"))},
+    )
+
+    response = client.get("/study/guide-01")
+
+    assert response.status_code == 200
+    body = response.text
+    assert 'id="study-guide-open-btn"' in body
+    assert "How it works (?)" in body
+    assert 'id="study-guide-dialog"' in body
+    for topic in (
+        "overview",
+        "cloze",
+        "slash",
+        "mumbling",
+        "parallel",
+        "shadowing",
+        "noticing",
+        "recall",
+    ):
+        assert f'data-help-topic="{topic}"' in body
+        assert f'data-guide-section="{topic}"' in body
+    for concept in (
+        "Declarative vs. Procedural",
+        "i + 1",
+        "80/20",
+        "Takizawa, 2002",
+        "Baddeley",
+        "Schmidt, 1990",
+        "Ellis",
+        "Roediger &amp; Karpicke, 2006",
+    ):
+        assert concept in body

@@ -485,6 +485,12 @@
 
     document.addEventListener("keydown", (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (
+        document.querySelector("dialog[open]") ||
+        (event.target instanceof Element && event.target.closest("dialog"))
+      ) {
+        return;
+      }
       if (isEditableElement(event.target)) return;
 
       if (event.code === "Space" || event.key === " ") {
@@ -859,9 +865,76 @@
     });
   }
 
+  function initStudyGuide() {
+    const dialog = document.getElementById("study-guide-dialog");
+    if (!dialog) return;
+
+    const closeBtn = document.getElementById("study-guide-close-btn");
+    const triggers = document.querySelectorAll("[data-help-topic]");
+    const jumpButtons = document.querySelectorAll("[data-guide-jump]");
+    const sections = Array.from(dialog.querySelectorAll("[data-guide-section]"));
+
+    function focusSection(topic) {
+      let targetSection = null;
+      for (const section of sections) {
+        const isMatch = section.getAttribute("data-guide-section") === topic;
+        section.classList.toggle("is-highlighted", isMatch);
+        if (isMatch) targetSection = section;
+      }
+      for (const btn of jumpButtons) {
+        const isMatch = btn.getAttribute("data-guide-jump") === topic;
+        btn.classList.toggle("is-active", isMatch);
+      }
+      if (targetSection) {
+        targetSection.scrollIntoView({ block: "start", behavior: "auto" });
+      }
+    }
+
+    function openGuide(topic) {
+      const resolvedTopic = topic || "overview";
+      if (!dialog.open && typeof dialog.showModal === "function") {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute("open", "");
+      }
+      focusSection(resolvedTopic);
+    }
+
+    function closeGuide() {
+      if (dialog.open && typeof dialog.close === "function") {
+        dialog.close();
+      } else {
+        dialog.removeAttribute("open");
+      }
+    }
+
+    for (const trigger of triggers) {
+      trigger.addEventListener("click", () => {
+        openGuide(trigger.getAttribute("data-help-topic"));
+      });
+    }
+
+    for (const btn of jumpButtons) {
+      btn.addEventListener("click", () => {
+        focusSection(btn.getAttribute("data-guide-jump"));
+      });
+    }
+
+    if (closeBtn) {
+      closeBtn.addEventListener("click", closeGuide);
+    }
+
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) {
+        closeGuide();
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     initImportForm();
     initPromptBuilder();
+    initStudyGuide();
     const studyData = readStudyData();
     if (studyData) {
       initWorkspaceModes();

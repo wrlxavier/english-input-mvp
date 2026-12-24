@@ -5,6 +5,7 @@ description = "Local-first FastAPI MVP for active English study powered by impor
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.128.0",
+    "fpdf2>=2.9.0",
     "jinja2>=3.1.6",
     "pydantic>=2.12.5",
     "pydantic-settings>=2.12.0",

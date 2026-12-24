@@ -4,9 +4,13 @@ Guidance for coding agents working in `english-input-mvp`.
 
 ## Project Overview
 
-`english-input-mvp` is a local-first, single-user FastAPI MVP for active
-English study (5-step shadowing, dictation cloze, slash reading, noticing, and
-closed-book free recall) powered by imported JSON and optional audio files.
+`english-input-mvp` is a local-first, single-user, **stateless** FastAPI tool
+for generating offline English study materials:
+
+1. Configurable external-LLM prompt builder (`prompts/study_material.md`).
+2. Direct JSON-to-ZIP generator producing `audio.mp3` (via ElevenLabs),
+   `01_dictation_cloze.pdf`, and `02_full_text_slash_reading.pdf` entirely in
+   memory (with auto-cleaned temp directories only for `ffmpeg` concatenation).
 
 Always use **English** for code, docstrings, comments, documentation, tests,
 and commit messages.
@@ -14,19 +18,20 @@ and commit messages.
 ## Scope Guardrails (Hard Constraints)
 
 Read [docs/SCOPE.md](docs/SCOPE.md) before proposing dependencies or new
-infrastructure. The three non-negotiable MVP boundaries are:
+infrastructure. The four non-negotiable boundaries are:
 
 1. **No LLM API integration inside the app.** Do not add LLM SDKs, API calls,
-   or LLM API keys to `app/`. Content is generated externally via templates in
-   `prompts/`. The only external synthesis integration allowed is the
-   standalone, optional CLI script `scripts/generate_audio.py` (ElevenLabs).
-2. **No built-in SRS / Anki scheduler.** Do not build spaced-repetition engines,
-   review queues, or card-scheduling state. Export tab-separated cloze cards
-   (`anki.tsv`) for Anki instead.
-3. **Flat-file storage (`study_data/`) only.** Do not add PostgreSQL, SQLite,
-   SQLAlchemy, Alembic, Redis, or any other database/cache. All state lives as
-   plain files (`content.json`, `notes.md`, `audio.<ext>`, `progress.csv`)
-   under `STUDY_DATA_DIR`.
+   or LLM API keys to `app/`. Content is generated externally via
+   `prompts/study_material.md`. The only allowed external API integration is
+   ElevenLabs TTS inside `app/src/infrastructure/audio/`.
+2. **Stateless — no database and no local session storage.** Do not add
+   PostgreSQL, SQLite, SQLAlchemy, Alembic, Redis, `study_data/`, session
+   repositories, `progress.csv`, or `notes.md`.
+3. **No Anki integration.** Do not add Anki entities, prompts, TSV exporters,
+   spaced-repetition schedulers, review queues, routes, or UI elements.
+4. **No study-execution UI.** Do not reintroduce `/study/{session_id}`, audio
+   players, shadowing tabs, interactive cloze diffing, free recall forms, or
+   study guide dialogs.
 
 Also do **not** introduce authentication/multi-user flows, Node.js/npm build
 steps, or Nginx/reverse-proxy stacks. Keep changes strictly scoped to the active
@@ -38,10 +43,10 @@ Source code lives under `app/src/` with four strict layers:
 
 | Layer | Path | Responsibility | Allowed imports |
 | --- | --- | --- | --- |
-| `domain` | `app/src/domain/` | Pure entities, value objects, invariants, domain errors | Python standard library only |
-| `application` | `app/src/application/` | Use cases, ports/interfaces, workflow orchestration | Python standard library and `domain` |
-| `infrastructure` | `app/src/infrastructure/` | Settings, structured logging, flat-file storage/export adapters | `application`, `domain`, stdlib, configured libraries |
-| `presentation` | `app/src/presentation/` | FastAPI app, routers (`routers/v1/`), Pydantic schemas, Jinja2 templates, static assets | `application`, `infrastructure`, `domain`, FastAPI/Pydantic/Jinja2 |
+| `domain` | `app/src/domain/` | Pure entities (`StudyMaterial`, `DialogueTurn`), invariants, domain errors | Python standard library only |
+| `application` | `app/src/application/` | Use cases (`GenerateStudyBundleUseCase`), ports (`AudioSynthesizer`, `PdfRenderer`, `BundlePackager`), application errors | Python standard library and `domain` |
+| `infrastructure` | `app/src/infrastructure/` | Settings, structured logging, ElevenLabs audio adapter, PDF renderer, in-memory ZIP packager | `application`, `domain`, stdlib, configured libraries |
+| `presentation` | `app/src/presentation/` | FastAPI app, routers (`routers/v1/materials.py`, `health.py`, `web.py`), Pydantic schemas, Jinja2 templates, static assets | `application`, `infrastructure`, `domain`, FastAPI/Pydantic/Jinja2 |
 
 Dependency direction always points inward:
 
@@ -62,15 +67,15 @@ Automated enforcement lives in
 .
 ├── app/src/
 │   ├── domain/              # Pure business rules (no frameworks)
-│   ├── application/         # Use cases and ports (no frameworks)
-│   ├── infrastructure/      # Config, logging, flat-file adapters
+│   ├── application/         # Use cases, errors, and ports (no frameworks)
+│   ├── infrastructure/      # Config, logging, audio, pdf, packaging adapters
 │   └── presentation/        # FastAPI routers, schemas, templates, static
-├── docs/                    # Scope guardrails (and planned CONTRACT/ARCHITECTURE)
-├── prompts/                 # External LLM prompt templates (planned in M4)
-├── scripts/                 # Standalone CLI helpers (e.g., generate_audio.py)
+├── docs/                    # Scope guardrails, contract, architecture
+├── prompts/                 # External LLM prompt template (study_material.md)
+├── scripts/                 # Optional thin CLI wrappers (generate_audio.py)
 └── tests/
     ├── unit/                # Fast isolated tests + import-boundary checks
-    └── integration/         # Filesystem and HTTP route tests (marker: integration)
+    └── integration/         # HTTP route and prompt-template tests (marker: integration)
 ```
 
 Do not commit local-only files such as `study_data/`, `.env`, audio files
@@ -81,8 +86,8 @@ Do not commit local-only files such as `study_data/`, `.env`, audio files
 - Runtime configuration is centralized in
   [app/src/infrastructure/config/settings.py](app/src/infrastructure/config/settings.py).
 - Keep [.env.example](.env.example) in exact key parity with `Settings`.
-- `ELEVENLABS_API_KEY` is optional and used only by the standalone audio CLI.
-  It must never be required to boot the FastAPI server and must never be logged
+- `ELEVENLABS_API_KEY` is optional to boot FastAPI (so the Prompt Builder works
+  without it), required only when synthesizing audio, and must never be logged
   (use `Settings.secret_values()` with the logging redaction filter).
 
 ## Code Quality & Required Checks
@@ -100,7 +105,7 @@ make check
 ```
 
 `make check` runs `lint`, `format-check`, `typecheck`, and `test` (non-integration
-unit tests). When modifying filesystem persistence or HTTP routes, also run:
+unit tests). When modifying adapters or HTTP routes, also run:
 
 ```bash
 make test-integration
@@ -108,7 +113,9 @@ make test-integration
 
 ## Key References
 
-- [docs/SCOPE.md](docs/SCOPE.md) — non-negotiable MVP boundaries and v2 backlog
-- [MILESTONES.md](MILESTONES.md) — M0–M4 status and exit criteria
-- [README.md](README.md) — quickstart, commands, and project overview
+- [docs/SCOPE.md](docs/SCOPE.md) — non-negotiable stateless boundaries
+- [docs/CONTRACT.md](docs/CONTRACT.md) — input JSON and output `.zip` contract
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Clean Architecture layers and bundle flow
+- [MILESTONES.md](MILESTONES.md) — M0–M5 status and exit criteria
+- [README.md](README.md) — quickstart, commands, and voice configuration
 - [Makefile](Makefile) — canonical local development and check commands

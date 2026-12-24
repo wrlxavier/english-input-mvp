@@ -76,7 +76,16 @@ the schema below exactly.
    "voice_slot_A", speaker 2 -> "voice_slot_B") so the optional ElevenLabs CLI
    can map speakers cleanly.
 7. Set `start_sec` and `end_sec` to `null` (or omit them).
-8. Include actionable production prompts:
+8. Include 3–6 `anki_candidates` following the exact monolingual contextual flashcard rules below:
+   - MONOLINGUAL ONLY: Every field must be written exclusively in English. NEVER include Portuguese or any L1 translations, and NEVER generate isolated word-definition pairs without a full sentence.
+   - `front_sentence`: complete, natural spoken or everyday English sentence with the exact target chunk wrapped in ONE `<b>...</b>` tag (NEVER use Anki cloze syntax `{{c1::...}}`).
+   - `target_chunk`: must exactly match the plain text inside `<b>...</b>` (trim outer punctuation).
+   - `pronunciation_ipa`: standard General American IPA transcription of `target_chunk` enclosed in slashes and wrapped in HTML bold tags: `<b>/.../</b>`.
+   - `synonyms`: 1 to 3 natural English synonyms or close functional equivalents fitting the context, or `""` if no clean direct synonym applies.
+   - `usage_explanation`: concise English explanation (1 to 2 short sentences max) describing the *effect, communicative purpose, and usage* of the bolded expression in that sentence (never a stiff dictionary dump).
+   - `audio_turn_order`: integer `order` of the dialogue turn where the chunk appears (or `null` if it is a closely related contextual variant).
+   - TSV SAFETY: Never include tab characters (`\t`) or literal line breaks (`\n`) inside any string value (cards export to `anki.tsv`).
+9. Include actionable production prompts:
    - `speaking_prompt`: a concrete 60–90 second spoken task tied to the topic.
    - `writing_prompt`: a concise 3–5 sentence written task tied to the topic.
    - `noticing_focus`: one clear grammar, discourse, or connected-speech
@@ -106,10 +115,21 @@ Required top-level keys:
 - `speaking_prompt`: non-empty string
 - `writing_prompt`: non-empty string
 - `wcf_focus`: non-empty string
+- `anki_candidates`: array of objects with:
+  - `front_sentence`: non-empty string containing the full sentence with ONE `<b>...</b>` highlight (zero cloze markers)
+  - `target_chunk`: non-empty string matching the text inside `<b>...</b>`
+  - `pronunciation_ipa`: non-empty string in `<b>/.../</b>` format (General American IPA)
+  - `synonyms`: string with comma-separated English equivalents (or `""` if none apply directly)
+  - `usage_explanation`: non-empty string (brief English explanation of function, purpose, and nuance)
+  - `audio_turn_order`: positive integer matching an existing `turns[].order`, or null
 
 ### Validation Checklist Before Responding
 - Valid JSON (double quotes only, no trailing commas, no comments).
 - Every `turns[].order` is unique and starts at `1`.
+- Every `anki_candidates[].front_sentence` uses a single `<b>...</b>` tag and zero cloze markers (`{{c1::...}}`).
+- Every `anki_candidates[].pronunciation_ipa` uses `<b>/.../</b>` format.
+- Every `anki_candidates[].audio_turn_order` is either `null` or matches an existing `turns[].order`.
+- No `\t` or raw `\n` characters inside any `anki_candidates` string value.
 - Dialogue sounds natural out loud with contractions, hesitations, and varied tone cues.
 - No extra text outside the JSON object.
 ```
@@ -164,6 +184,32 @@ directly into `POST /api/v1/sessions`:
   ],
   "speaking_prompt": "Ask your team lead for a two-day extension on a deliverable using at least two hedging phrases and one conditional commitment.",
   "writing_prompt": "Write a 4-sentence Slack update confirming the new Friday demo deadline, explaining the polish needed, and locking the scope for today.",
-  "wcf_focus": "Hedging modals and first conditional boundaries (as long as / unless)"
+  "wcf_focus": "Hedging modals and first conditional boundaries (as long as / unless)",
+  "anki_candidates": [
+    {
+      "front_sentence": "Hey, um, could we <b>push the demo back</b> to Friday so we have time to polish the flow?",
+      "target_chunk": "push the demo back",
+      "pronunciation_ipa": "<b>/pʊʃ ðə ˈdɛmoʊ bæk/</b>",
+      "synonyms": "delay the demo, reschedule the demo",
+      "usage_explanation": "Soft, conversational way to ask to move a planned event to a later date or time.",
+      "audio_turn_order": 1
+    },
+    {
+      "front_sentence": "Honestly, that works for me, <b>as long as</b> we lock the scope before the end of the day.",
+      "target_chunk": "as long as",
+      "pronunciation_ipa": "<b>/æz lɔːŋ æz/</b>",
+      "synonyms": "",
+      "usage_explanation": "Sets a clear practical condition for agreement in a softer, more natural tone than 'only if'.",
+      "audio_turn_order": 2
+    },
+    {
+      "front_sentence": "I'll send a quick recap so everyone's <b>on the same page</b>.",
+      "target_chunk": "on the same page",
+      "pronunciation_ipa": "<b>/ɑːn ðə seɪm peɪdʒ/</b>",
+      "synonyms": "aligned, in agreement",
+      "usage_explanation": "Workplace idiom meaning everyone shares the same understanding of the plan or decision.",
+      "audio_turn_order": 3
+    }
+  ]
 }
 ```

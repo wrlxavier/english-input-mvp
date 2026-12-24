@@ -17,8 +17,8 @@ To keep the MVP simple, portable, and lock-in free:
 - **No LLM API inside the app** — generate material externally with prompt
   templates in `prompts/` and import the resulting JSON. (Optional audio
   synthesis lives in the standalone CLI script `scripts/generate_audio.py`.)
-- **No built-in SRS / Anki scheduler** — export cloze cards as `anki.tsv` for
-  direct import into Anki.
+- **No built-in SRS / Anki scheduler** — export monolingual contextual
+  flashcards as Basic HTML `anki.tsv` for direct import into Anki.
 - **Flat-file storage (`study_data/`) only** — sessions, notes, optional audio,
   and `progress.csv` live as plain files with zero database dependencies.
 
@@ -105,9 +105,11 @@ Generate study material outside the app with the copy-paste templates under
 - [prompts/weekly_session.md](prompts/weekly_session.md) — accepts recent
   `progress.csv` rows plus a target topic and outputs strict JSON matching
   [docs/CONTRACT.md](docs/CONTRACT.md).
-- [prompts/anki_cards.md](prompts/anki_cards.md) — converts target words or
-  chunks into standalone contextual cloze cards (never isolated translations,
-  kept separate from session JSON) exportable via `POST /api/v1/export/anki.tsv`.
+- [prompts/anki_cards.md](prompts/anki_cards.md) — converts target words,
+  idioms, or grammatical structures into monolingual contextual Basic HTML
+  flashcards (never isolated translations) exportable via
+  `POST /api/v1/export/anki.tsv` or automatically from sessions via
+  `GET /api/v1/export/sessions/{session_id}/anki.tsv`.
 
 Paste generated JSON directly into `/import` or `POST /api/v1/sessions` (outer
 Markdown fences are stripped automatically).

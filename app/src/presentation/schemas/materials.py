@@ -4,7 +4,29 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from domain import DialogueTurn, StudyMaterial
+from domain import DialogueTurn, ExposureMetadata, StudyMaterial
+
+
+class ExposureMetadataSchema(BaseModel):
+    """Optional structured pedagogical metadata for exposure tracking."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    keywords: list[str] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
+    structures: list[str] = Field(default_factory=list)
+    vocabulary: list[str] = Field(default_factory=list)
+    pedagogical_notes: str | None = None
+
+    def to_domain(self) -> ExposureMetadata:
+        """Convert this validated schema into a pure domain value object."""
+        return ExposureMetadata(
+            keywords=tuple(self.keywords),
+            tags=tuple(self.tags),
+            structures=tuple(self.structures),
+            vocabulary=tuple(self.vocabulary),
+            pedagogical_notes=self.pedagogical_notes,
+        )
 
 
 class DialogueTurnSchema(BaseModel):
@@ -46,6 +68,7 @@ class StudyMaterialPayloadSchema(BaseModel):
     target_level: str = Field(min_length=1)
     noticing_focus: str | None = None
     turns: Annotated[list[DialogueTurnSchema], Field(min_length=1)]
+    exposure_metadata: ExposureMetadataSchema | None = None
 
     def to_domain(self) -> StudyMaterial:
         """Convert this validated schema into a pure domain aggregate."""
@@ -54,4 +77,9 @@ class StudyMaterialPayloadSchema(BaseModel):
             target_level=self.target_level,
             noticing_focus=self.noticing_focus,
             turns=tuple(turn.to_domain() for turn in self.turns),
+            exposure_metadata=(
+                self.exposure_metadata.to_domain()
+                if self.exposure_metadata is not None
+                else None
+            ),
         )

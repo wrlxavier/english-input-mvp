@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from application.ports import AudioSynthesizer, BundlePackager, PdfRenderer
-from domain import StudyMaterial
+from domain import StudyMaterial, build_exposure_record
 
 AUDIO_FILENAME = "audio.mp3"
 CLOZE_PDF_FILENAME = "01_dictation_cloze.pdf"
@@ -19,6 +19,7 @@ AUDIO_PARTS_DIR = f"{ARTIFACTS_DIR}/audio_parts"
 PROMPT_OPTIONS_FILENAME = f"{ARTIFACTS_DIR}/prompt_options.json"
 PROMPT_TEXT_FILENAME = f"{ARTIFACTS_DIR}/prompt.txt"
 MATERIAL_JSON_FILENAME = f"{ARTIFACTS_DIR}/material.json"
+EXPOSURE_JSON_FILENAME = f"{ARTIFACTS_DIR}/exposure.json"
 
 CORE_BUNDLE_ENTRIES: tuple[str, str, str] = (
     AUDIO_FILENAME,
@@ -68,6 +69,8 @@ def _serialize_material_json(material: StudyMaterial) -> bytes:
             for turn in material.ordered_turns
         ],
     }
+    if material.exposure_metadata is not None:
+        payload["exposure_metadata"] = material.exposure_metadata.to_dict()
     return _serialize_json_bytes(payload)
 
 
@@ -140,6 +143,9 @@ class GenerateStudyBundleUseCase:
             )
         else:
             files[MATERIAL_JSON_FILENAME] = _serialize_material_json(ordered_material)
+
+        exposure_record = build_exposure_record(ordered_material)
+        files[EXPOSURE_JSON_FILENAME] = _serialize_json_bytes(exposure_record.to_dict())
 
         for clip_name, clip_bytes in synthesized_audio.turn_clips:
             files[f"{AUDIO_PARTS_DIR}/{clip_name}"] = clip_bytes

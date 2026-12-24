@@ -12,6 +12,7 @@ from application import (
     AUDIO_FILENAME,
     AUDIO_PARTS_DIR,
     CLOZE_PDF_FILENAME,
+    EXPOSURE_JSON_FILENAME,
     FULL_TEXT_PDF_FILENAME,
     MATERIAL_JSON_FILENAME,
     PROMPT_OPTIONS_FILENAME,
@@ -140,6 +141,7 @@ def test_generate_bundle_preserves_prompt_artifacts_and_audio_parts() -> None:
             PROMPT_OPTIONS_FILENAME,
             PROMPT_TEXT_FILENAME,
             MATERIAL_JSON_FILENAME,
+            EXPOSURE_JSON_FILENAME,
             f"{AUDIO_PARTS_DIR}/turn_01.mp3",
             f"{AUDIO_PARTS_DIR}/turn_02.mp3",
         ]
@@ -152,6 +154,11 @@ def test_generate_bundle_preserves_prompt_artifacts_and_audio_parts() -> None:
             == b"Assembled external chatbot prompt.\n"
         )
         assert json.loads(archive.read(MATERIAL_JSON_FILENAME)) == raw_material
+        exposure_data = json.loads(archive.read(EXPOSURE_JSON_FILENAME))
+        assert exposure_data["exposure_status"] == "generated"
+        assert exposure_data["topic"] == raw_material["topic"]
+        assert exposure_data["metadata_source"] == "fallback"
+        assert exposure_data["vocabulary"] == ["push the demo back", "as long as"]
         assert archive.read(f"{AUDIO_PARTS_DIR}/turn_01.mp3") == b"clip-1"
         assert archive.read(f"{AUDIO_PARTS_DIR}/turn_02.mp3") == b"clip-2"
 
@@ -187,6 +194,7 @@ def test_generate_bundle_accepts_json_wrapper_and_direct_json_object() -> None:
             CLOZE_PDF_FILENAME,
             FULL_TEXT_PDF_FILENAME,
             MATERIAL_JSON_FILENAME,
+            EXPOSURE_JSON_FILENAME,
             f"{AUDIO_PARTS_DIR}/turn_01.mp3",
             f"{AUDIO_PARTS_DIR}/turn_02.mp3",
         ]
@@ -306,3 +314,28 @@ def test_generate_bundle_accepts_tts_text_and_remains_backward_compatible() -> N
     )
     assert legacy_resp.status_code == 200
     assert fake_audio.calls[1].ordered_turns[0].tts_text is None
+
+
+def test_generate_bundle_preserves_curated_exposure_metadata() -> None:
+    client = _make_client()
+    payload = _sample_payload()
+    payload["exposure_metadata"] = {
+        "keywords": ["deadline negotiation", "agile"],
+        "tags": ["workplace", "hedging"],
+        "structures": ["could we + base verb"],
+        "vocabulary": ["push the demo back", "lock the scope"],
+        "pedagogical_notes": "Introduce gentle pushback in the next step.",
+    }
+
+    response = client.post("/api/v1/materials/generate", json=payload)
+
+    assert response.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(response.content), mode="r") as archive:
+        exposure = json.loads(archive.read(EXPOSURE_JSON_FILENAME))
+        assert exposure["metadata_source"] == "llm"
+        assert exposure["exposure_status"] == "generated"
+        assert exposure["keywords"] == ["deadline negotiation", "agile"]
+        assert exposure["structures"] == ["could we + base verb"]
+        assert exposure["pedagogical_notes"] == (
+            "Introduce gentle pushback in the next step."
+        )

@@ -7,6 +7,7 @@ from application import (
     AUDIO_FILENAME,
     AUDIO_PARTS_DIR,
     CLOZE_PDF_FILENAME,
+    EXPOSURE_JSON_FILENAME,
     FULL_TEXT_PDF_FILENAME,
     MATERIAL_JSON_FILENAME,
     PROMPT_OPTIONS_FILENAME,
@@ -133,6 +134,7 @@ def test_generate_study_bundle_orders_turns_and_preserves_artifacts() -> None:
         PROMPT_OPTIONS_FILENAME,
         PROMPT_TEXT_FILENAME,
         MATERIAL_JSON_FILENAME,
+        EXPOSURE_JSON_FILENAME,
         f"{AUDIO_PARTS_DIR}/turn_01.mp3",
         f"{AUDIO_PARTS_DIR}/turn_02.mp3",
     )
@@ -172,6 +174,12 @@ def test_generate_study_bundle_serializes_material_when_artifacts_omitted() -> N
     saved_material = json.loads(packager.received_files[0][MATERIAL_JSON_FILENAME])
     assert [turn["order"] for turn in saved_material["turns"]] == [1, 2]
     assert "tts_text" in saved_material["turns"][0]
+
+    assert EXPOSURE_JSON_FILENAME in bundle.entries
+    saved_exposure = json.loads(packager.received_files[0][EXPOSURE_JSON_FILENAME])
+    assert saved_exposure["exposure_status"] == "generated"
+    assert saved_exposure["metadata_source"] == "fallback"
+    assert saved_exposure["vocabulary"] == ["push it back", "That works"]
 
 
 @pytest.mark.parametrize(

@@ -77,6 +77,15 @@ class TestSessionId:
         assert session_id.value == raw
         assert str(session_id) == raw
 
+    def test_generates_unique_valid_random_session_ids(self) -> None:
+        import uuid
+
+        first = SessionId.generate()
+        second = SessionId.generate()
+        assert first != second
+        assert uuid.UUID(first.value).version == 4
+        assert uuid.UUID(second.value).version == 4
+
     @pytest.mark.parametrize(
         "raw",
         [

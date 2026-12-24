@@ -49,34 +49,6 @@
   >
     <div class="card">
       <form id="weekly-prompt-form" class="stack-form" novalidate>
-        <div class="form-row-2">
-          <div class="field">
-            <label for="wp-session-id" class="field-label">
-              Session ID <span class="optional-tag">(optional)</span>
-            </label>
-            <input
-              id="wp-session-id"
-              name="session_id"
-              type="text"
-              class="text-input"
-              value="{{ suggested_session_id }}"
-              placeholder="{{ suggested_session_id }}"
-              autocomplete="off"
-            />
-          </div>
-
-          <div class="field">
-            <label for="wp-target-level" class="field-label">
-              Target level
-            </label>
-            <select id="wp-target-level" name="target_level" class="select-input">
-              <option value="B1">B1</option>
-              <option value="B2" selected>B2</option>
-              <option value="C1">C1</option>
-            </select>
-          </div>
-        </div>
-
         <div class="field">
           <label for="wp-topic" class="field-label">
             Topic <span class="required-mark" aria-hidden="true">*</span>
@@ -93,6 +65,17 @@
 
         <div class="form-row-2">
           <div class="field">
+            <label for="wp-target-level" class="field-label">
+              Target level
+            </label>
+            <select id="wp-target-level" name="target_level" class="select-input">
+              <option value="B1">B1</option>
+              <option value="B2" selected>B2</option>
+              <option value="C1">C1</option>
+            </select>
+          </div>
+
+          <div class="field">
             <label for="wp-turn-count" class="field-label">
               Turn count <span class="optional-tag">(recommended 6–10)</span>
             </label>
@@ -106,19 +89,19 @@
               value="8"
             />
           </div>
+        </div>
 
-          <div class="field">
-            <label for="wp-noticing-focus" class="field-label">
-              Noticing focus <span class="optional-tag">(optional)</span>
-            </label>
-            <input
-              id="wp-noticing-focus"
-              name="noticing_focus"
-              type="text"
-              class="text-input"
-              placeholder="e.g., Hedging expressions"
-            />
-          </div>
+        <div class="field">
+          <label for="wp-noticing-focus" class="field-label">
+            Noticing focus <span class="optional-tag">(optional)</span>
+          </label>
+          <input
+            id="wp-noticing-focus"
+            name="noticing_focus"
+            type="text"
+            class="text-input"
+            placeholder="e.g., Hedging expressions"
+          />
         </div>
 
         <div class="field">

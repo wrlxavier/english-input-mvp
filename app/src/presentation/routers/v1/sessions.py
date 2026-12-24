@@ -275,7 +275,11 @@ async def import_session(
         audio_upload = AudioUpload(filename=audio_file.filename, content=audio_bytes)
 
     try:
-        session_id = SessionId.from_string(parsed.session_id)
+        session_id = (
+            SessionId.from_string(parsed.session_id)
+            if parsed.session_id is not None
+            else None
+        )
         turns = tuple(
             DialogueTurn(
                 order=turn.order,

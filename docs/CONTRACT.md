@@ -31,7 +31,7 @@ parsing and validating the JSON object.
 
 | Field | Type | Required | Constraints / Notes |
 | --- | --- | --- | --- |
-| `session_id` | `string` | Yes | Filesystem-safe identifier, 1–64 chars, matches `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`. Must be unique. |
+| `session_id` | `string` | Persisted | Random unique UUIDv4 assigned automatically by the server on import. Optional on import input (if supplied explicitly by an API client, must match `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$` and be unique). |
 | `topic` | `string` | Yes | Non-empty after trimming whitespace. |
 | `target_level` | `string` | Yes | Non-empty CEFR or level label (e.g., `B1`, `B2`, `C1`). |
 | `noticing_focus` | `string` | Yes | Non-empty description of the grammar, discourse, or lexical feature to notice. |

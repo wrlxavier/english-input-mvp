@@ -15,7 +15,6 @@ generate a single active-study dialogue session as strict JSON matching
    via `GET /api/v1/export/progress.csv` or the **Export Progress CSV** button).
 2. Copy the prompt inside the block below.
 3. Replace every `{{PLACEHOLDER}}` with your values:
-   - `{{SESSION_ID}}` — unique filesystem-safe ID (e.g., `2026-W53-D01`, pattern `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`).
    - `{{TARGET_TOPIC}}` — real-world topic or scenario (e.g., `Negotiating deadlines in a sprint review`).
    - `{{TARGET_LEVEL}}` — CEFR level (e.g., `B1`, `B2`, `C1`).
    - `{{TURN_COUNT}}` — number of dialogue turns (recommended: `6` to `10`).
@@ -33,7 +32,6 @@ Generate ONE realistic, spoken-English study session as STRICT JSON that matches
 the schema below exactly.
 
 ### Inputs
-- session_id: {{SESSION_ID}}
 - target_topic: {{TARGET_TOPIC}}
 - target_level: {{TARGET_LEVEL}}
 - desired_turn_count: {{TURN_COUNT}}
@@ -87,11 +85,10 @@ the schema below exactly.
 
 ### Strict Output Schema
 Return ONLY a single valid JSON object (no explanations, no preamble, no
-trailing notes). Do NOT include `has_audio` or `created_at` (the server assigns
-those on import).
+trailing notes). Do NOT include `session_id`, `has_audio`, or `created_at` (the
+server assigns those automatically on import).
 
 Required top-level keys:
-- `session_id`: string, 1–64 chars, matches ^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$
 - `topic`: non-empty string
 - `target_level`: non-empty string
 - `noticing_focus`: non-empty string
@@ -112,7 +109,6 @@ Required top-level keys:
 
 ### Validation Checklist Before Responding
 - Valid JSON (double quotes only, no trailing commas, no comments).
-- `session_id` matches `{{SESSION_ID}}` and contains only letters, digits, `_`, or `-`.
 - Every `turns[].order` is unique and starts at `1`.
 - Dialogue sounds natural out loud with contractions, hesitations, and varied tone cues.
 - No extra text outside the JSON object.
@@ -125,7 +121,6 @@ directly into `POST /api/v1/sessions`:
 
 ```json
 {
-  "session_id": "2026-W53-D01",
   "topic": "Negotiating deadlines in a sprint review",
   "target_level": "B2",
   "noticing_focus": "Hedging expressions, softeners, and conditional boundary setting",

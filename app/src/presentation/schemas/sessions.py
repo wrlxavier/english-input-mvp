@@ -3,7 +3,7 @@
 import datetime as dt
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class DialogueTurnSchema(BaseModel):
@@ -38,7 +38,7 @@ class ImportSessionPayloadSchema(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    session_id: str = Field(min_length=1)
+    session_id: str | None = None
     topic: str = Field(min_length=1)
     target_level: str = Field(min_length=1)
     noticing_focus: str = Field(min_length=1)
@@ -46,6 +46,14 @@ class ImportSessionPayloadSchema(BaseModel):
     speaking_prompt: str = Field(min_length=1)
     writing_prompt: str = Field(min_length=1)
     wcf_focus: str = Field(min_length=1)
+
+    @field_validator("session_id", mode="before")
+    @classmethod
+    def _normalize_optional_session_id(cls, value: object) -> object:
+        """Treat blank or whitespace-only session IDs as omitted."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 class SessionSummaryResponseSchema(BaseModel):

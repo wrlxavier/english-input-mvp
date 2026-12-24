@@ -23,7 +23,6 @@ class AudioUpload:
 class ImportSessionCommand:
     """Input data required to import a new active-study session."""
 
-    session_id: SessionId
     topic: str
     target_level: str
     noticing_focus: str
@@ -31,6 +30,7 @@ class ImportSessionCommand:
     speaking_prompt: str
     writing_prompt: str
     wcf_focus: str
+    session_id: SessionId | None = None
     audio: AudioUpload | None = None
 
 
@@ -51,11 +51,17 @@ class ImportSessionUseCase:
 
     def execute(self, command: ImportSessionCommand) -> StudySession:
         """Import and persist a session plus optional audio bytes."""
-        if self._sessions.exists(command.session_id):
-            raise DuplicateSessionError(command.session_id.value)
+        if command.session_id is not None:
+            if self._sessions.exists(command.session_id):
+                raise DuplicateSessionError(command.session_id.value)
+            session_id = command.session_id
+        else:
+            session_id = SessionId.generate()
+            while self._sessions.exists(session_id):
+                session_id = SessionId.generate()
 
         session = StudySession(
-            session_id=command.session_id,
+            session_id=session_id,
             topic=command.topic,
             target_level=command.target_level,
             noticing_focus=command.noticing_focus,

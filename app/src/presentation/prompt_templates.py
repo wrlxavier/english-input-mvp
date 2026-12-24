@@ -2,7 +2,6 @@
 
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 
 PROMPTS_DIR = Path(__file__).resolve().parents[3] / "prompts"
@@ -52,10 +51,3 @@ def load_prompt_templates(prompts_dir: Path | None = None) -> PromptTemplates:
         weekly_session=extract_prompt_text_block(base_dir / "weekly_session.md"),
         anki_cards=extract_prompt_text_block(base_dir / "anki_cards.md"),
     )
-
-
-def suggest_session_id(now: datetime | None = None) -> str:
-    """Build a default filesystem-safe session ID suggestion (e.g. 2026-W52-D03)."""
-    current = now if now is not None else datetime.now(tz=UTC)
-    iso_year, iso_week, iso_weekday = current.isocalendar()
-    return f"{iso_year}-W{iso_week:02d}-D{iso_weekday:02d}"

@@ -118,6 +118,35 @@ def test_import_list_and_get_session_with_audio(tmp_path: Path) -> None:
     assert get_resp.json() == created
 
 
+def test_import_session_auto_generates_unique_random_session_id(tmp_path: Path) -> None:
+    import uuid
+
+    client = _make_client(tmp_path)
+    omitted_payload = _sample_payload()
+    omitted_payload.pop("session_id")
+    blank_payload = _sample_payload()
+    blank_payload["session_id"] = "   "
+
+    first_resp = client.post(
+        "/api/v1/sessions",
+        data={"payload_json": json.dumps(omitted_payload)},
+    )
+    second_resp = client.post(
+        "/api/v1/sessions",
+        data={"payload_json": json.dumps(blank_payload)},
+    )
+
+    assert first_resp.status_code == 201
+    assert second_resp.status_code == 201
+    first_id = first_resp.json()["session_id"]
+    second_id = second_resp.json()["session_id"]
+    assert first_id != second_id
+    assert uuid.UUID(first_id).version == 4
+    assert uuid.UUID(second_id).version == 4
+    assert client.get(f"/api/v1/sessions/{first_id}").status_code == 200
+    assert client.get(f"/api/v1/sessions/{second_id}").status_code == 200
+
+
 def test_import_session_strips_markdown_code_fences(tmp_path: Path) -> None:
     client = _make_client(tmp_path)
     raw = f"\n  ```json\n{json.dumps(_sample_payload('fenced-01'), indent=2)}\n```  \n"

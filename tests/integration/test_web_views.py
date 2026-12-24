@@ -130,7 +130,7 @@ def test_prompts_page_renders_prompt_builder_fields_and_templates(
     css_body = client.get("/static/styles.css").text
     assert "[hidden]" in css_body
     assert "display: none !important" in css_body
-    assert 'name="session_id"' in body
+    assert 'name="session_id"' not in body
     assert 'name="topic"' in body
     assert 'name="target_level"' in body
     assert 'name="noticing_focus"' in body
@@ -143,7 +143,8 @@ def test_prompts_page_renders_prompt_builder_fields_and_templates(
     assert 'id="wp-copy-btn"' in body
     assert 'id="ap-copy-btn"' in body
     assert 'id="prompt-builder-data"' in body
-    assert "{{SESSION_ID}}" in body
+    assert "{{SESSION_ID}}" not in body
+    assert "{{TARGET_TOPIC}}" in body
     assert "{{TARGET_CHUNKS}}" in body
 
 

@@ -19,7 +19,7 @@ from presentation.formatting import (
     parse_cloze_segments,
     split_slash_chunks,
 )
-from presentation.prompt_templates import load_prompt_templates, suggest_session_id
+from presentation.prompt_templates import load_prompt_templates
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -66,11 +66,9 @@ def prompt_builder_page(request: Request) -> Response:
         name="prompts.html",
         context={
             "active_nav": "prompts",
-            "suggested_session_id": suggest_session_id(),
             "prompt_builder_payload": {
                 "weekly_session": prompt_templates.weekly_session,
                 "anki_cards": prompt_templates.anki_cards,
-                "default_session_id": suggest_session_id(),
                 "default_speaker_slots": (
                     "Two speakers: speaker 1 -> voice_slot_A, speaker 2 -> voice_slot_B"
                 ),

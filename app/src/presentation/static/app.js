@@ -181,7 +181,6 @@
       });
     }
 
-    const wpSessionId = document.getElementById("wp-session-id");
     const wpTopic = document.getElementById("wp-topic");
     const wpLevel = document.getElementById("wp-target-level");
     const wpTurnCount = document.getElementById("wp-turn-count");
@@ -194,10 +193,6 @@
 
     function assembleWeeklyPrompt() {
       if (!wpPreview || typeof data.weekly_session !== "string") return;
-      const sessionId =
-        (wpSessionId && wpSessionId.value.trim()) ||
-        data.default_session_id ||
-        "2026-W52-D01";
       const topic =
         (wpTopic && wpTopic.value.trim()) || "[Enter your target topic]";
       const level = (wpLevel && wpLevel.value) || "B2";
@@ -208,7 +203,6 @@
       const speakerSlots = wpSpeakers ? wpSpeakers.value.trim() : "";
 
       let prompt = replaceAllTokens(data.weekly_session, {
-        "{{SESSION_ID}}": sessionId,
         "{{TARGET_TOPIC}}": topic,
         "{{TARGET_LEVEL}}": level,
         "{{TURN_COUNT}}": turnCount,
@@ -256,7 +250,6 @@
     }
 
     for (const el of [
-      wpSessionId,
       wpTopic,
       wpLevel,
       wpTurnCount,

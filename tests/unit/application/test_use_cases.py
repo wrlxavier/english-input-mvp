@@ -220,6 +220,48 @@ def test_import_session_rejects_duplicate_id() -> None:
         use_case.execute(_sample_command())
 
 
+def test_import_session_auto_generates_unique_random_ids() -> None:
+    import uuid
+
+    sessions = InMemorySessionRepository()
+    audio = InMemoryAudioStorage()
+    use_case = ImportSessionUseCase(
+        session_repository=sessions,
+        audio_storage=audio,
+        clock=FakeClock(datetime(2026, 12, 23, 18, 0, tzinfo=UTC)),
+    )
+
+    def _cmd_without_id() -> ImportSessionCommand:
+        return ImportSessionCommand(
+            topic="Auto ID topic",
+            target_level="B2",
+            noticing_focus="Linking",
+            turns=(
+                DialogueTurn(
+                    order=1,
+                    speaker="Alex",
+                    tone_emotion="friendly",
+                    pace="natural",
+                    text="Let's grab a quick coffee.",
+                    slash_reading="Let's grab / a quick coffee.",
+                    cloze_text="Let's {{c1::grab}} a quick coffee.",
+                ),
+            ),
+            speaking_prompt="Order a drink.",
+            writing_prompt="Write 3 sentences.",
+            wcf_focus="Articles",
+        )
+
+    first = use_case.execute(_cmd_without_id())
+    second = use_case.execute(_cmd_without_id())
+
+    assert first.session_id != second.session_id
+    assert uuid.UUID(first.session_id.value).version == 4
+    assert uuid.UUID(second.session_id.value).version == 4
+    assert sessions.get_by_id(first.session_id) == first
+    assert sessions.get_by_id(second.session_id) == second
+
+
 def test_import_session_rolls_back_audio_when_repository_save_fails() -> None:
     sessions = InMemorySessionRepository(fail_on_save=True)
     audio = InMemoryAudioStorage()

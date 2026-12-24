@@ -38,6 +38,8 @@ from domain import (
     StudySession,
 )
 from infrastructure.storage import (
+    ANKI_CSV_COLUMNS,
+    ANKI_TSV_DIRECTIVES,
     PROGRESS_CSV_COLUMNS,
     AnkiTsvExporter,
     CsvProgressRepository,
@@ -46,6 +48,7 @@ from infrastructure.storage import (
     SystemClock,
     ZipSessionExporter,
     deserialize_session,
+    serialize_session,
 )
 
 pytestmark = pytest.mark.integration
@@ -91,6 +94,16 @@ def _build_session(session_id: str = "2026-W52-D01") -> StudySession:
         speaking_prompt="Propose a realistic timeline adjustment.",
         writing_prompt="Write a 4-line follow-up summarizing next steps.",
         wcf_focus="Modal verbs and conditionals",
+        anki_candidates=(
+            AnkiCandidate(
+                front_sentence="Could we <b>push the demo back</b> to Friday?",
+                target_chunk="push the demo back",
+                pronunciation_ipa="<b>/pʊʃ ðə ˈdɛmoʊ bæk/</b>",
+                synonyms="delay, reschedule",
+                usage_explanation="Soft way to ask to move a planned event later.",
+                audio_turn_order=1,
+            ),
+        ),
         has_audio=False,
         created_at=datetime(2026, 12, 23, 18, 30, tzinfo=UTC),
     )
@@ -248,34 +261,70 @@ def test_progress_repository_bootstrap_escaping_and_atomic_append(
     assert list(data_dir.glob("*.tmp")) == []
 
 
-def test_anki_exporter_outputs_valid_tsv_and_csv() -> None:
+def test_deserialize_session_handles_legacy_and_missing_anki_candidates() -> None:
+    session = _build_session("legacy-01")
+    legacy_payload = serialize_session(session)
+    legacy_payload["anki_candidates"] = [
+        {
+            "cloze_sentence": "Could we {{c1::push back}} the demo?",
+            "target_chunk": "push back",
+            "contextual_meaning": "postpone",
+        }
+    ]
+    loaded_legacy = deserialize_session(legacy_payload)
+    assert loaded_legacy.anki_candidates == ()
+
+    missing_payload = serialize_session(session)
+    missing_payload.pop("anki_candidates")
+    loaded_missing = deserialize_session(missing_payload)
+    assert loaded_missing.anki_candidates == ()
+
+
+def test_anki_exporter_outputs_basic_html_tsv_and_csv() -> None:
     exporter = AnkiTsvExporter()
-    candidates = (
-        AnkiCandidate(
-            cloze_sentence="Could we {{c1::push back}}\tthe demo?",
-            target_chunk="push back",
-            contextual_meaning='postpone, "reschedule"',
-        ),
+    card_with_synonyms = AnkiCandidate(
+        front_sentence="Could we <b>push back</b> the demo?",
+        target_chunk="push back",
+        pronunciation_ipa="<b>/pʊʃ bæk/</b>",
+        synonyms='postpone, "reschedule"',
+        usage_explanation="Moves a scheduled event to a later time.",
     )
+    # Bypass domain checks to verify exporter defense-in-depth sanitization.
+    object.__setattr__(
+        card_with_synonyms,
+        "front_sentence",
+        "Could we <b>push back</b>\tthe\ndemo?",
+    )
+    card_without_synonyms = AnkiCandidate(
+        front_sentence="That works, <b>as long as</b> we ship today.",
+        target_chunk="as long as",
+        pronunciation_ipa="<b>/æz lɔːŋ æz/</b>",
+        synonyms="",
+        usage_explanation="Sets a practical condition in a softer tone.",
+    )
+    candidates = (card_with_synonyms, card_without_synonyms)
 
     tsv_text = exporter.export_tsv(candidates).decode("utf-8")
-    tsv_rows = list(csv.reader(io.StringIO(tsv_text), delimiter="\t"))
+    lines = tsv_text.splitlines()
+    assert tuple(lines[:3]) == ANKI_TSV_DIRECTIVES
+    tsv_rows = list(csv.reader(io.StringIO("\n".join(lines[3:])), delimiter="\t"))
     assert tsv_rows == [
         [
-            "Could we {{c1::push back}} the demo?",
-            "push back",
-            'postpone, "reschedule"',
-        ]
+            "Could we <b>push back</b> the demo?",
+            '<b>/pʊʃ bæk/</b><br><br><i>Synonyms:</i> postpone, "reschedule"<br><br>'
+            "Moves a scheduled event to a later time.",
+        ],
+        [
+            "That works, <b>as long as</b> we ship today.",
+            "<b>/æz lɔːŋ æz/</b><br><br>Sets a practical condition in a softer tone.",
+        ],
     ]
 
     csv_text = exporter.export_csv(candidates).decode("utf-8")
     csv_rows = list(csv.reader(io.StringIO(csv_text)))
-    assert csv_rows[0] == [
-        "cloze_sentence",
-        "target_chunk",
-        "contextual_meaning",
-    ]
+    assert tuple(csv_rows[0]) == ANKI_CSV_COLUMNS
     assert csv_rows[1][1] == "push back"
+    assert csv_rows[2][3] == ""
 
 
 def test_end_to_end_use_cases_with_filesystem_adapters(tmp_path: Path) -> None:
@@ -302,6 +351,7 @@ def test_end_to_end_use_cases_with_filesystem_adapters(tmp_path: Path) -> None:
             speaking_prompt=base.speaking_prompt,
             writing_prompt=base.writing_prompt,
             wcf_focus=base.wcf_focus,
+            anki_candidates=base.anki_candidates,
             audio=AudioUpload(filename="session.mp3", content=b"ID3-AUDIO"),
         )
     )
@@ -360,15 +410,11 @@ def test_end_to_end_use_cases_with_filesystem_adapters(tmp_path: Path) -> None:
 
     tsv_result = exporter.execute(
         ExportFormat.ANKI_TSV,
-        candidates=(
-            AnkiCandidate(
-                cloze_sentence="Could we {{c1::push the demo back}} to Friday?",
-                target_chunk="push the demo back",
-                contextual_meaning="postpone something later",
-            ),
-        ),
+        session_id=base.session_id,
     )
-    assert b"push the demo back" in tsv_result.content
+    assert tsv_result.filename == "2026-W52-D01-anki.tsv"
+    assert b"<b>push the demo back</b>" in tsv_result.content
+    assert b"#notetype:Basic" in tsv_result.content
 
     progress_result = exporter.execute(ExportFormat.PROGRESS_CSV)
     assert b"2026-W52-D01" in progress_result.content

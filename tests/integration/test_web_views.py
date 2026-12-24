@@ -107,7 +107,8 @@ def test_home_page_lists_sessions_with_badges_and_links(tmp_path: Path) -> None:
     assert "No audio" in body
     assert "/study/with-audio-01" in body
     assert "/api/v1/export/sessions/with-audio-01/bundle.zip" in body
-    assert "/api/v1/export/sessions/with-audio-01/anki.tsv" not in body
+    assert "/api/v1/export/sessions/with-audio-01/anki.tsv" in body
+    assert "0 cards" in body
 
 
 def test_prompts_page_renders_prompt_builder_fields_and_templates(
@@ -188,6 +189,7 @@ def test_study_page_renders_five_steps_and_audio_player(tmp_path: Path) -> None:
     assert response.status_code == 200
     body = response.text
     assert 'id="audio-bar"' in body
+    assert "/api/v1/export/sessions/study-audio-01/anki.tsv" in body
     assert 'src="/api/v1/sessions/study-audio-01/audio"' in body
     for rate in ("0.75x", "0.9x", "1.0x", "1.15x", "1.25x"):
         assert rate in body

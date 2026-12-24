@@ -44,6 +44,7 @@ def _make_turn(
 def _make_session(
     *,
     turns: tuple[DialogueTurn, ...] | None = None,
+    anki_candidates: tuple[AnkiCandidate, ...] = (),
     topic: str = "Coffee shop small talk",
 ) -> StudySession:
     return StudySession(
@@ -55,6 +56,7 @@ def _make_session(
         speaking_prompt="Order a drink and ask about wait time.",
         writing_prompt="Summarize the conversation in 3 sentences.",
         wcf_focus="Articles and prepositions",
+        anki_candidates=anki_candidates,
         has_audio=False,
         created_at=datetime(2026, 12, 23, 12, 0, tzinfo=UTC),
     )
@@ -186,27 +188,122 @@ class TestDialogueTurn:
 
 
 class TestAnkiCandidate:
-    def test_strips_fields(self) -> None:
+    def test_strips_fields_and_accepts_optional_synonyms_and_turn_order(self) -> None:
         candidate = AnkiCandidate(
-            cloze_sentence="  Let's {{c1::wrap up}} now. ",
+            front_sentence="  Let's <b>wrap up</b> now. ",
             target_chunk=" wrap up ",
-            contextual_meaning=" finish a meeting ",
+            pronunciation_ipa=" <b>/ræp ʌp/</b> ",
+            synonyms=" finish, conclude ",
+            usage_explanation=" Signals ending a meeting or activity. ",
+            audio_turn_order=2,
         )
-        assert candidate.cloze_sentence == "Let's {{c1::wrap up}} now."
+        assert candidate.front_sentence == "Let's <b>wrap up</b> now."
         assert candidate.target_chunk == "wrap up"
-        assert candidate.contextual_meaning == "finish a meeting"
+        assert candidate.pronunciation_ipa == "<b>/ræp ʌp/</b>"
+        assert candidate.synonyms == "finish, conclude"
+        assert candidate.usage_explanation == "Signals ending a meeting or activity."
+        assert candidate.audio_turn_order == 2
+
+    def test_allows_empty_synonyms_and_omitted_turn_order(self) -> None:
+        candidate = AnkiCandidate(
+            front_sentence="That works, <b>as long as</b> we finish today.",
+            target_chunk="as long as",
+            pronunciation_ipa="<b>/æz lɔːŋ æz/</b>",
+            usage_explanation="Sets a practical condition in a softer tone.",
+        )
+        assert candidate.synonyms == ""
+        assert candidate.audio_turn_order is None
+
+    @pytest.mark.parametrize("bad_order", [0, -3, True])
+    def test_rejects_invalid_audio_turn_order(self, bad_order: int) -> None:
+        with pytest.raises(ValueError, match="audio_turn_order"):
+            AnkiCandidate(
+                front_sentence="Let's <b>wrap up</b> now.",
+                target_chunk="wrap up",
+                pronunciation_ipa="<b>/ræp ʌp/</b>",
+                usage_explanation="Signals ending a meeting.",
+                audio_turn_order=bad_order,
+            )
 
     @pytest.mark.parametrize(
         "field",
-        ["cloze_sentence", "target_chunk", "contextual_meaning"],
+        [
+            "front_sentence",
+            "target_chunk",
+            "pronunciation_ipa",
+            "usage_explanation",
+        ],
     )
     def test_rejects_blank_required_fields(self, field: str) -> None:
         kwargs: dict[str, object] = {
-            "cloze_sentence": "Let's {{c1::wrap up}}.",
+            "front_sentence": "Let's <b>wrap up</b>.",
             "target_chunk": "wrap up",
-            "contextual_meaning": "finish",
+            "pronunciation_ipa": "<b>/ræp ʌp/</b>",
+            "usage_explanation": "Finish a meeting.",
         }
         kwargs[field] = "  "
+        with pytest.raises(ValueError, match=field):
+            AnkiCandidate(**kwargs)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        "bad_front",
+        [
+            "Let's {{c1::wrap up}} now.",
+            "Let's wrap up now.",
+            "Let's <b></b> wrap up now.",
+            "Let's <b>wrap</b> <b>up</b> now.",
+        ],
+    )
+    def test_rejects_cloze_and_invalid_bold_front_sentence(
+        self, bad_front: str
+    ) -> None:
+        with pytest.raises(ValueError, match="front_sentence"):
+            AnkiCandidate(
+                front_sentence=bad_front,
+                target_chunk="wrap up",
+                pronunciation_ipa="<b>/ræp ʌp/</b>",
+                usage_explanation="Finish a meeting.",
+            )
+
+    @pytest.mark.parametrize(
+        "bad_ipa",
+        [
+            "/ræp ʌp/",
+            "<b>ræp ʌp</b>",
+            "<b>//</b>",
+            "<b>/   /</b>",
+            "<b>/a/b/</b>",
+        ],
+    )
+    def test_rejects_invalid_pronunciation_ipa(self, bad_ipa: str) -> None:
+        with pytest.raises(ValueError, match="pronunciation_ipa"):
+            AnkiCandidate(
+                front_sentence="Let's <b>wrap up</b> now.",
+                target_chunk="wrap up",
+                pronunciation_ipa=bad_ipa,
+                usage_explanation="Finish a meeting.",
+            )
+
+    @pytest.mark.parametrize(
+        "field",
+        [
+            "front_sentence",
+            "target_chunk",
+            "pronunciation_ipa",
+            "synonyms",
+            "usage_explanation",
+        ],
+    )
+    @pytest.mark.parametrize("bad_char", ["\t", "\n", "\r"])
+    def test_rejects_tsv_unsafe_characters(self, field: str, bad_char: str) -> None:
+        kwargs: dict[str, object] = {
+            "front_sentence": "Let's <b>wrap up</b>.",
+            "target_chunk": "wrap up",
+            "pronunciation_ipa": "<b>/ræp ʌp/</b>",
+            "synonyms": "finish",
+            "usage_explanation": "Finish a meeting.",
+        }
+        kwargs[field] = f"{kwargs[field]}{bad_char}extra"
         with pytest.raises(ValueError, match=field):
             AnkiCandidate(**kwargs)  # type: ignore[arg-type]
 
@@ -214,11 +311,21 @@ class TestAnkiCandidate:
 class TestStudySession:
     def test_creates_valid_session_and_toggles_audio(self) -> None:
         turn = _make_turn(order=1)
+        candidate = AnkiCandidate(
+            front_sentence="I'd like to <b>grab a coffee</b>.",
+            target_chunk="grab a coffee",
+            pronunciation_ipa="<b>/ɡræb ə ˈkɔːfi/</b>",
+            synonyms="get a coffee",
+            usage_explanation="Casual way to suggest buying coffee quickly.",
+            audio_turn_order=1,
+        )
         session = _make_session(
             topic="  Morning coffee  ",
             turns=(turn,),
+            anki_candidates=(candidate,),
         )
         assert session.topic == "Morning coffee"
+        assert session.anki_candidates == (candidate,)
         assert session.has_audio is False
         with_audio = session.with_audio(True)
         assert with_audio.has_audio is True
@@ -235,6 +342,17 @@ class TestStudySession:
     def test_rejects_duplicate_turn_orders(self) -> None:
         with pytest.raises(ValueError, match="Duplicate dialogue turn order: 1"):
             _make_session(turns=(_make_turn(order=1), _make_turn(order=1)))
+
+    def test_rejects_unknown_anki_audio_turn_order(self) -> None:
+        candidate = AnkiCandidate(
+            front_sentence="I'd like to <b>grab a coffee</b>.",
+            target_chunk="grab a coffee",
+            pronunciation_ipa="<b>/ɡræb ə ˈkɔːfi/</b>",
+            usage_explanation="Casual way to suggest buying coffee quickly.",
+            audio_turn_order=9,
+        )
+        with pytest.raises(ValueError, match="unknown audio_turn_order: 9"):
+            _make_session(turns=(_make_turn(order=1),), anki_candidates=(candidate,))
 
     @pytest.mark.parametrize(
         "field",

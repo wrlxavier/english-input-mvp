@@ -46,6 +46,24 @@ def _sample_payload(session_id: str = "2026-W52-D01") -> dict[str, Any]:
         "speaking_prompt": "Propose a timeline adjustment.",
         "writing_prompt": "Summarize next steps.",
         "wcf_focus": "Modal verbs",
+        "anki_candidates": [
+            {
+                "front_sentence": "Could we <b>push the demo back</b> to Friday?",
+                "target_chunk": "push the demo back",
+                "pronunciation_ipa": "<b>/pʊʃ ðə ˈdɛmoʊ bæk/</b>",
+                "synonyms": "delay the demo, reschedule the demo",
+                "usage_explanation": "Soft way to propose moving a deadline later.",
+                "audio_turn_order": 1,
+            },
+            {
+                "front_sentence": "That works, <b>as long as</b> we lock the scope.",
+                "target_chunk": "as long as",
+                "pronunciation_ipa": "<b>/æz lɔːŋ æz/</b>",
+                "synonyms": "",
+                "usage_explanation": "Introduces a practical condition for agreement.",
+                "audio_turn_order": 1,
+            },
+        ],
     }
 
 
@@ -95,42 +113,94 @@ def test_export_progress_csv_empty_and_populated(tmp_path: Path) -> None:
     assert rows[0]["notes"] == "Clear rhythm, minimal hesitation"
 
 
-def test_export_standalone_anki_tsv_headers_and_payload(tmp_path: Path) -> None:
+def test_export_standalone_and_session_anki_tsv(tmp_path: Path) -> None:
     client = _make_client(tmp_path)
 
     resp = client.post(
         "/api/v1/export/anki.tsv",
         json=[
             {
-                "cloze_sentence": "Could we {{c1::push the demo back}} to Friday?",
+                "front_sentence": "Could we <b>push the demo back</b> to Friday?",
                 "target_chunk": "push the demo back",
-                "contextual_meaning": "postpone something to a later date",
-            }
+                "pronunciation_ipa": "<b>/pʊʃ ðə ˈdɛmoʊ bæk/</b>",
+                "synonyms": "delay the demo, reschedule",
+                "usage_explanation": "Postpone something to a later date.",
+            },
+            {
+                "front_sentence": "That works, <b>as long as</b> we lock the scope.",
+                "target_chunk": "as long as",
+                "pronunciation_ipa": "<b>/æz lɔːŋ æz/</b>",
+                "synonyms": "",
+                "usage_explanation": "Sets a practical condition for agreement.",
+            },
         ],
     )
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "text/tab-separated-values; charset=utf-8"
     assert resp.headers["content-disposition"] == 'attachment; filename="anki.tsv"'
-    rows = list(csv.reader(io.StringIO(resp.text), delimiter="\t"))
+
+    lines = resp.text.splitlines()
+    assert lines[:3] == ["#separator:tab", "#html:true", "#notetype:Basic"]
+    rows = list(csv.reader(io.StringIO("\n".join(lines[3:])), delimiter="\t"))
     assert rows == [
         [
-            "Could we {{c1::push the demo back}} to Friday?",
-            "push the demo back",
-            "postpone something to a later date",
-        ]
+            "Could we <b>push the demo back</b> to Friday?",
+            "<b>/pʊʃ ðə ˈdɛmoʊ bæk/</b><br><br>"
+            "<i>Synonyms:</i> delay the demo, reschedule<br><br>"
+            "Postpone something to a later date.",
+        ],
+        [
+            "That works, <b>as long as</b> we lock the scope.",
+            "<b>/æz lɔːŋ æz/</b><br><br>Sets a practical condition for agreement.",
+        ],
     ]
 
-    invalid_resp = client.post(
+    # Session-scoped export returns the cards persisted during import.
+    client.post(
+        "/api/v1/sessions",
+        data={"payload_json": json.dumps(_sample_payload("anki-01"))},
+    )
+    session_resp = client.get("/api/v1/export/sessions/anki-01/anki.tsv")
+    assert session_resp.status_code == 200
+    assert (
+        session_resp.headers["content-disposition"]
+        == 'attachment; filename="anki-01-anki.tsv"'
+    )
+    session_lines = session_resp.text.splitlines()
+    assert session_lines[:3] == ["#separator:tab", "#html:true", "#notetype:Basic"]
+    assert len(session_lines[3:]) == 2
+
+    assert client.get("/api/v1/export/sessions/missing-01/anki.tsv").status_code == 404
+    assert client.get("/api/v1/export/sessions/bad..id/anki.tsv").status_code == 400
+
+    # Rejects cloze syntax and TSV-unsafe characters.
+    cloze_resp = client.post(
         "/api/v1/export/anki.tsv",
         json=[
             {
-                "cloze_sentence": "   ",
+                "front_sentence": "Could we {{c1::push back}} the demo?",
                 "target_chunk": "push back",
-                "contextual_meaning": "postpone",
+                "pronunciation_ipa": "<b>/pʊʃ bæk/</b>",
+                "synonyms": "delay",
+                "usage_explanation": "Postpone.",
             }
         ],
     )
-    assert invalid_resp.status_code == 422
+    assert cloze_resp.status_code == 422
+
+    unsafe_resp = client.post(
+        "/api/v1/export/anki.tsv",
+        json=[
+            {
+                "front_sentence": "Could we <b>push back</b>\tthe demo?",
+                "target_chunk": "push back",
+                "pronunciation_ipa": "<b>/pʊʃ bæk/</b>",
+                "synonyms": "delay",
+                "usage_explanation": "Postpone.",
+            }
+        ],
+    )
+    assert unsafe_resp.status_code == 422
 
 
 def test_export_bundle_zip_with_and_without_optional_files(tmp_path: Path) -> None:

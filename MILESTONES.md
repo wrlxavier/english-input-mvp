@@ -42,20 +42,20 @@ prompt generation and packaging synthesized audio + PDF worksheets into a `.zip`
 
 **Exit criteria:**
 
-- [ ] No session data, progress logs, or notes are persisted to disk (`study_data/` and storage repositories removed).
-- [ ] All Anki-related code, prompts, tests, and documentation are completely removed.
-- [ ] Web UI is streamlined into a direct, frictionless workflow: **Configure & copy Prompt** -> **Paste AI JSON** -> **Download `.zip`**.
-- [ ] The generated `.zip` bundle contains exactly: `audio.mp3`, `01_dictation_cloze.pdf`, and `02_full_text_slash_reading.pdf`.
-- [ ] `make check` (Ruff, mypy strict, unit tests + import-boundary tests) and `make test-integration` pass locally and in CI.
-- [ ] Documentation (`README.md`, `docs/SCOPE.md`, `docs/CONTRACT.md`, `docs/ARCHITECTURE.md`, `AGENTS.md`, `MILESTONES.md`) is updated to reflect the new stateless architecture.
-- [ ] Manual end-to-end validation with an external chatbot and live ElevenLabs audio synthesis completed before tagging `v0.2.0`.
+- [x] No session data, progress logs, or notes are persisted to disk (`study_data/` and storage repositories removed).
+- [x] All Anki-related code, prompts, tests, and documentation are completely removed.
+- [x] Web UI is streamlined into a direct, frictionless workflow: **Configure & copy Prompt** -> **Paste AI JSON** -> **Download `.zip`**.
+- [x] The generated `.zip` bundle contains exactly: `audio.mp3`, `01_dictation_cloze.pdf`, and `02_full_text_slash_reading.pdf`.
+- [ ] `make check` (Ruff, mypy strict, unit tests + import-boundary tests) and `make test-integration` pass locally and in CI. *(Passing locally; CI confirmation pending push/PR.)*
+- [x] Documentation (`README.md`, `docs/SCOPE.md`, `docs/CONTRACT.md`, `docs/ARCHITECTURE.md`, `AGENTS.md`, `MILESTONES.md`) is updated to reflect the new stateless architecture.
+- [ ] Manual end-to-end validation with an external chatbot and live ElevenLabs audio synthesis completed before tagging `v0.2.0`. *(Manual human validation and release tag pending.)*
 
 ### M5 Issues
 
 - [x] `[M5-01]` Update scope guardrails, JSON contract, and remove Anki artifacts
-- [ ] `[M5-02]` Simplify Domain and Application layers for stateless architecture
-- [ ] `[M5-03]` Migrate ElevenLabs audio synthesis into an infrastructure adapter
-- [ ] `[M5-04]` Implement PDF renderers (Cloze & Slash Reading) and in-memory ZIP packager
-- [ ] `[M5-05]` Refactor FastAPI routes for stateless material generation and ZIP download
-- [ ] `[M5-06]` Rebuild Web UI: Configurable Prompt Builder + ZIP Material Generator
-- [ ] `[M5-07]` Final cleanup, Docker/README/Architecture updates, and `v0.2.0` release
+- [x] `[M5-02]` Simplify Domain and Application layers for stateless architecture
+- [x] `[M5-03]` Migrate ElevenLabs audio synthesis into an infrastructure adapter
+- [x] `[M5-04]` Implement PDF renderers (Cloze & Slash Reading) and in-memory ZIP packager
+- [x] `[M5-05]` Refactor FastAPI routes for stateless material generation and ZIP download
+- [x] `[M5-06]` Rebuild Web UI: Configurable Prompt Builder + ZIP Material Generator
+- [x] `[M5-07]` Final cleanup, Docker/README/Architecture updates, and `v0.2.0` release preparation *(code & docs complete; manual E2E check, CI run, and git tag pending)*

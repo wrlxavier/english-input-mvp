@@ -43,5 +43,8 @@ jobs:
       - name: Run mypy in strict mode
         run: make typecheck
 
-      - name: Run pytest
+      - name: Run unit tests
         run: make test
+
+      - name: Run integration tests
+        run: make test-integration

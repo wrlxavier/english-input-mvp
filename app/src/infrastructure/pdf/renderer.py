@@ -10,13 +10,16 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 
 from application.ports.pdf import RenderedStudyPdfs
-from domain import DialogueTurn, StudyMaterial
+from domain import DialogueTurn, StudyMaterial, strip_audio_tags
 
 _CLOZE_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\{\{c\d+::(.*?)(?:::(.*?))?\}\}",
     re.DOTALL,
 )
-_SLASH_SPACING_PATTERN: Final[re.Pattern[str]] = re.compile(r"\s*/\s*")
+_SLASH_SPACING_PATTERN: Final[re.Pattern[str]] = re.compile(r"(?:\s*/\s*)+")
+_LEADING_TRAILING_SLASH_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"^(?:\s*/\s*)+|(?:\s*/\s*)+$"
+)
 _EM_DASH_PATTERN: Final[re.Pattern[str]] = re.compile(r"\s*\u2014\s*")
 
 _TYPOGRAPHY_REPLACEMENTS: Final[dict[str, str]] = {
@@ -41,8 +44,8 @@ _CONTENT_WIDTH_MM: Final[float] = 174.0  # A4 210mm - 18mm left - 18mm right
 
 
 def sanitize_pdf_text(text: str) -> str:
-    """Normalize Unicode punctuation so core Helvetica renders cleanly."""
-    cleaned = _EM_DASH_PATTERN.sub(" - ", text)
+    """Strip inline Audio Tags and normalize Unicode for core Helvetica."""
+    cleaned = _EM_DASH_PATTERN.sub(" - ", strip_audio_tags(text))
     for source, target in _TYPOGRAPHY_REPLACEMENTS.items():
         cleaned = cleaned.replace(source, target)
 
@@ -55,7 +58,8 @@ def sanitize_pdf_text(text: str) -> str:
 
 
 def format_cloze_for_pdf(cloze_text: str) -> str:
-    """Replace ``{{c1::answer}}`` markers with writable blank lines."""
+    """Strip Audio Tags and replace ``{{c1::answer}}`` markers with blanks."""
+    cleaned_cloze = strip_audio_tags(cloze_text)
 
     def _replace(match: re.Match[str]) -> str:
         answer = match.group(1).strip()
@@ -70,12 +74,14 @@ def format_cloze_for_pdf(cloze_text: str) -> str:
             return f"{blank} ({hint})"
         return blank
 
-    return _CLOZE_PATTERN.sub(_replace, cloze_text)
+    return _CLOZE_PATTERN.sub(_replace, cleaned_cloze)
 
 
 def format_slash_reading_for_pdf(slash_reading: str) -> str:
-    """Normalize slash delimiter spacing for readable parallel reading."""
-    normalized = _SLASH_SPACING_PATTERN.sub(" / ", slash_reading.strip())
+    """Strip Audio Tags and normalize slash spacing for parallel reading."""
+    without_tags = strip_audio_tags(slash_reading)
+    trimmed = _LEADING_TRAILING_SLASH_PATTERN.sub("", without_tags.strip())
+    normalized = _SLASH_SPACING_PATTERN.sub(" / ", trimmed)
     return normalized
 
 
@@ -170,7 +176,10 @@ def _render_header(
     pdf.ln(2.5)
 
     # Optional noticing focus callout
-    if material.noticing_focus:
+    clean_noticing_focus = (
+        strip_audio_tags(material.noticing_focus) if material.noticing_focus else ""
+    )
+    if clean_noticing_focus:
         pdf.set_draw_color(*_ACCENT)
         pdf.set_line_width(0.35)
         start_y = pdf.get_y()
@@ -190,7 +199,7 @@ def _render_header(
         pdf.multi_cell(
             _CONTENT_WIDTH_MM - 8,
             5.5,
-            sanitize_pdf_text(material.noticing_focus),
+            sanitize_pdf_text(clean_noticing_focus),
             new_x=XPos.LMARGIN,
             new_y=YPos.NEXT,
         )
@@ -250,9 +259,13 @@ def _render_turn(
 
     cues: list[str] = []
     if turn.tone_emotion:
-        cues.append(turn.tone_emotion)
+        clean_tone = strip_audio_tags(turn.tone_emotion)
+        if clean_tone:
+            cues.append(clean_tone)
     if turn.pace:
-        cues.append(f"pace: {turn.pace}")
+        clean_pace = strip_audio_tags(turn.pace)
+        if clean_pace:
+            cues.append(f"pace: {clean_pace}")
     if cues:
         pdf.set_font("Helvetica", style="I", size=9.5)
         pdf.set_text_color(*_INK_MUTED)
@@ -300,9 +313,8 @@ class FpdfStudyPdfRenderer:
         )
 
     def _render_cloze_pdf(self, material: StudyMaterial) -> bytes:
-        short_topic = (
-            material.topic[:48] + "..." if len(material.topic) > 51 else material.topic
-        )
+        clean_topic = strip_audio_tags(material.topic)
+        short_topic = clean_topic[:48] + "..." if len(clean_topic) > 51 else clean_topic
         pdf = _StudyWorksheetPdf(
             footer_label=f"Dictation Cloze Worksheet  |  {short_topic}",
         )
@@ -328,9 +340,8 @@ class FpdfStudyPdfRenderer:
         return bytes(pdf.output())
 
     def _render_full_text_pdf(self, material: StudyMaterial) -> bytes:
-        short_topic = (
-            material.topic[:48] + "..." if len(material.topic) > 51 else material.topic
-        )
+        clean_topic = strip_audio_tags(material.topic)
+        short_topic = clean_topic[:48] + "..." if len(clean_topic) > 51 else clean_topic
         pdf = _StudyWorksheetPdf(
             footer_label=f"Full Text & Slash Reading  |  {short_topic}",
         )

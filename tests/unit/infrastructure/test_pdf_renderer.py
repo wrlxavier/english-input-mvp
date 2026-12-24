@@ -131,3 +131,73 @@ def test_renderer_handles_material_without_optional_fields() -> None:
     cloze_content = _extract_pdf_text(rendered.cloze_pdf)
     assert "NOTICING FOCUS" not in cloze_content
     assert "Narrator" in cloze_content
+
+
+def test_renderer_strips_leaked_audio_tags_from_all_pdf_fields() -> None:
+    material = StudyMaterial(
+        topic="[excited] Negotiating deadlines [1]",
+        target_level="B2",
+        noticing_focus="[thoughtful] Hedging expressions",
+        turns=(
+            DialogueTurn(
+                order=1,
+                speaker="[calm] Maya",
+                text="Come closer, we need to talk.",
+                tts_text="[whispering, tense] Come closer... [sighs] we need to talk.",
+                slash_reading=(
+                    "[whispering, tense] Come closer / [sighs] / we need to talk."
+                ),
+                cloze_text=(
+                    "[whispers] {{c1::[rushed] push back::[calm] phrasal verb}} "
+                    "to [laughs] Friday?"
+                ),
+                tone_emotion="[sighs] hesitant",
+                pace="[slowly] natural",
+                voice_profile="voice_slot_B",
+            ),
+            DialogueTurn(
+                order=2,
+                speaker="David",
+                text="Sounds good.",
+                slash_reading="Sounds good. [chuckles]",
+                cloze_text="{{c1::Sounds good}} [sighs].",
+                tone_emotion="[laughs]",
+                pace=None,
+                voice_profile="voice_slot_C",
+            ),
+        ),
+    )
+
+    rendered = FpdfStudyPdfRenderer().render(material)
+    cloze_content = _extract_pdf_text(rendered.cloze_pdf)
+    full_content = _extract_pdf_text(rendered.full_text_pdf)
+
+    for leaked_tag in (
+        "[excited]",
+        "[thoughtful]",
+        "[calm]",
+        "[whispering, tense]",
+        "[sighs]",
+        "[whispers]",
+        "[rushed]",
+        "[laughs]",
+        "[slowly]",
+        "[chuckles]",
+    ):
+        assert leaked_tag not in cloze_content
+        assert leaked_tag not in full_content
+
+    assert "Negotiating deadlines [1]" in cloze_content
+    assert "Negotiating deadlines [1]" in full_content
+    assert "Hedging expressions" in cloze_content
+    assert "Maya" in cloze_content
+    assert "hesitant" in cloze_content
+    assert "pace: natural" in cloze_content
+    assert "phrasal verb" in cloze_content
+    assert "Come closer / we need to talk." in full_content
+    assert "Sounds good." in full_content
+    assert "/  /" not in full_content
+    assert r"_____________ \(phrasal verb\) to Friday?" in cloze_content
+    assert format_cloze_for_pdf("{{c1::[rushed] push back}}") == format_cloze_for_pdf(
+        "{{c1::push back}}"
+    )

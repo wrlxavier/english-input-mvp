@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from domain._validation import normalize_optional_text, require_non_empty_text
 from domain.errors import InvalidStudyMaterialError
+from domain.exposure import ExposureMetadata
 
 
 def _require_positive_int(value: int, field_name: str) -> None:
@@ -83,6 +84,7 @@ class StudyMaterial:
     target_level: str
     turns: tuple[DialogueTurn, ...]
     noticing_focus: str | None = None
+    exposure_metadata: ExposureMetadata | None = None
 
     def __post_init__(self) -> None:
         """Enforce invariants across metadata and dialogue turns."""

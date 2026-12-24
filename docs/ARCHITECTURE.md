@@ -14,7 +14,7 @@ layers:
 
 | Layer | Path | Responsibility | Allowed imports |
 | --- | --- | --- | --- |
-| `domain` | `app/src/domain/` | Pure entities (`StudyMaterial`, `DialogueTurn` with optional `tts_text`), invariants, audio-tag sanitization (`strip_audio_tags`), and domain errors (`DomainError`, `InvalidStudyMaterialError`) | Python standard library only |
+| `domain` | `app/src/domain/` | Pure entities (`StudyMaterial`, `DialogueTurn` with optional `tts_text`, `ExposureMetadata`, `ExposureRecord`), invariants, audio-tag sanitization (`strip_audio_tags`), exposure extraction/Markdown compiler (`build_exposure_record`, `compile_exposure_history_markdown`), and domain errors (`DomainError`, `InvalidStudyMaterialError`) | Python standard library only |
 | `application` | `app/src/application/` | Use case (`GenerateStudyBundleUseCase`, `BundleArtifactsInput`), `Protocol` ports (`AudioSynthesizer`, `PdfRenderer`, `BundlePackager`, `SynthesizedAudio`), and application errors (`AudioConfigurationError`, `AudioSynthesisError`) | Python standard library and `domain` |
 | `infrastructure` | `app/src/infrastructure/` | Runtime settings (`Settings`), structured JSON logging with secret redaction, `ElevenLabsAudioSynthesizer`, `FpdfStudyPdfRenderer`, and `InMemoryZipPackager` | `application`, `domain`, stdlib, configured libraries (`pydantic-settings`, `fpdf2`) |
 | `presentation` | `app/src/presentation/` | FastAPI app factory, correlation-ID request logging middleware, dependency wiring, routers (`health`, `/api/v1/materials/generate`, `GET /`), Pydantic schemas, prompt template builder, Jinja2 templates, and vanilla CSS/JS static assets | `application`, `infrastructure`, `domain`, FastAPI/Starlette/Pydantic/Jinja2 |
@@ -77,8 +77,15 @@ Key architectural guarantees:
   before the HTTP response is returned.
 - **Preserved workflow artifacts inside the ZIP:** each archive keeps the
   ready-to-study deliverables at the root alongside `artifacts/material.json`,
-  `artifacts/audio_parts/turn_XX.mp3`, and (when supplied)
-  `artifacts/prompt_options.json` and `artifacts/prompt.txt` for future reuse.
+  `artifacts/exposure.json`, `artifacts/audio_parts/turn_XX.mp3`, and (when
+  supplied) `artifacts/prompt_options.json` and `artifacts/prompt.txt` for
+  future reuse.
+- **Browser-local exposure history (server stays stateless):** the web UI reads
+  `artifacts/exposure.json` directly from the generated `.zip` using native
+  `DecompressionStream` and stores individual records in **IndexedDB** (with
+  query/filter, `generated` <-> `exposed` status toggle, individual JSON
+  import/export, and a stateless `POST /api/v1/history/compile` endpoint that
+  returns a deduplicated `exposure_history.md` for manual *i + 1* attachment).
 - **Four fixed voice profiles:** `voice_slot_A` (male, 20–30), `voice_slot_B`
   (female, 20–30), `voice_slot_C` (male, mature), and `voice_slot_D` (female,
   mature), letting the external AI cast the right voices for 1–4 speakers.

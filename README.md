@@ -13,7 +13,17 @@ materials:
    - `02_full_text_slash_reading.pdf` — full-text slash-reading sheet and
      answer key;
    - `artifacts/` — preserved workflow files (`prompt_options.json`,
-     `prompt.txt`, `material.json`, and `audio_parts/turn_XX.mp3`).
+     `prompt.txt`, `material.json`, `exposure.json`, and
+     `audio_parts/turn_XX.mp3`).
+
+3. **Track exposure history (*i + 1*)** in the **Exposure History** tab:
+   each bundle's `artifacts/exposure.json` is saved locally in browser
+   **IndexedDB** (keeping the FastAPI server 100% stateless). Filter records,
+   toggle status (`generated` ↔ `exposed`), import/export individual JSON
+   files, and compile a deduplicated `exposure_history.md` via stateless
+   `POST /api/v1/history/compile`. When starting a new prompt in Step 1, check
+   **Use exposure history (i + 1)** and manually attach `exposure_history.md`
+   to your external AI chatbot.
 
 > **Status:** Milestone **M5 (Pivot to Stateless Material Generator, `v0.2.0`)**
 > implementation is complete. Manual end-to-end verification with an external

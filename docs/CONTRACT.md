@@ -32,6 +32,17 @@ validation, while the parsed JSON object is preserved inside
 | `target_level` | `string` | Yes | Non-empty CEFR or level label (e.g., `B1`, `B2`, `C1`). |
 | `noticing_focus` | `string \| null` | No | Optional grammar, discourse, or connected-speech feature to highlight in PDF headers. Blank strings normalize to `null`. |
 | `turns` | `array<DialogueTurn>` | Yes | At least one turn. Each `order` value must be unique. |
+| `exposure_metadata` | `ExposureMetadata \| null` | No | Optional structured pedagogical metadata (`keywords`, `tags`, `structures`, `vocabulary`, `pedagogical_notes`) written into `artifacts/exposure.json`. When omitted or incomplete, missing facets are extracted deterministically from `topic`, `target_level`, `noticing_focus`, and `{{c1::...}}` cloze targets. |
+
+### `ExposureMetadata` Object (Optional)
+
+| Field | Type | Required | Constraints / Notes |
+| --- | --- | --- | --- |
+| `keywords` | `array<string>` | No | Concise thematic keywords or subtopics. Deduplicated case-insensitively. |
+| `tags` | `array<string>` | No | Concise categorization tags (e.g., `"workplace"`, `"dialogue"`, `"hedging"`). |
+| `structures` | `array<string>` | No | English grammatical, linguistic, or discourse structures used in the material. |
+| `vocabulary` | `array<string>` | No | Relevant words, collocations, phrasal verbs, or idioms. |
+| `pedagogical_notes` | `string \| null` | No | Brief pedagogical observation for future *i + 1* generation. Blank strings normalize to `null`. |
 
 ### `DialogueTurn` Object
 
@@ -165,6 +176,7 @@ On success, `POST /api/v1/materials/generate` returns:
     ├── prompt_options.json        # included when supplied (always sent by the web UI)
     ├── prompt.txt                 # included when supplied (always sent by the web UI)
     ├── material.json              # formatted study material JSON from the AI chatbot
+    ├── exposure.json              # structured exposure history record (status: "generated")
     └── audio_parts/
         ├── turn_01.mp3            # partial MP3 clip for each turn (ascending order)
         └── ...
@@ -175,10 +187,31 @@ On success, `POST /api/v1/materials/generate` returns:
 | `audio.mp3` | MP3 (`audio/mpeg`) | Synthesized monologue or multi-speaker dialogue concatenated in ascending turn order with configurable pause gaps. |
 | `01_dictation_cloze.pdf` | A4 PDF | Print- and tablet-friendly dictation worksheet with header metadata, numbered turns, speaker/tone cues, and writable blank lines (`____________`). |
 | `02_full_text_slash_reading.pdf` | A4 PDF | Print- and tablet-friendly answer key and parallel/slash reading sheet with header metadata, numbered turns, speaker/tone cues, and `slash_reading` text. |
-| `artifacts/prompt_options.json` | JSON (optional) | Selected Prompt Builder options (`topic`, `target_level`, `speakers_count`, `turns_count`, `noticing_focus`, `expressive_audio`, `extra_instructions`) when supplied. |
+| `artifacts/prompt_options.json` | JSON (optional) | Selected Prompt Builder options (`topic`, `target_level`, `speakers_count`, `turns_count`, `noticing_focus`, `expressive_audio`, `use_exposure_history`, `extra_instructions`) when supplied. |
 | `artifacts/prompt.txt` | UTF-8 text (optional) | Final assembled prompt sent to the external AI chatbot when supplied. |
 | `artifacts/material.json` | JSON | Pretty-printed study material JSON (with any outer Markdown fences stripped). |
+| `artifacts/exposure.json` | JSON | Individual structured exposure JSON artifact (`schema_version`, `session_id`, `date`, `created_at`, `exposure_status`, `topic`, `target_level`, `format`, `speakers_count`, `turns_count`, `noticing_focus`, `keywords`, `tags`, `structures`, `vocabulary`, `pedagogical_notes`, `metadata_source`). Always starts as `"generated"` — records exposure, never mastery. |
 | `artifacts/audio_parts/turn_XX.mp3` | MP3 (`audio/mpeg`) | Individual synthesized clip for each turn in ascending order (preserved for reuse or re-mixing). |
+
+## Exposure History Compilation (`POST /api/v1/history/compile`)
+
+Strictly stateless endpoint that accepts either a JSON array of exposure record
+objects or `{"records": [...]}` and returns a single compiled Markdown file:
+
+- **Status:** `200 OK`
+- **Content-Type:** `text/markdown; charset=utf-8`
+- **Content-Disposition:** `attachment; filename="exposure_history.md"`
+
+The compiler deduplicates keywords, tags, structures, and vocabulary
+case-insensitively with frequency counts, status breakdowns (`exposed` vs.
+`generated`), and last-seen dates, synthesizes recurring pedagogical notes by
+structure/theme, and explicitly states that the file records **exposure** rather
+than guaranteed mastery.
+
+No records are stored on the server; the web UI saves each bundle's
+`artifacts/exposure.json` record in browser **IndexedDB** so learners can query,
+toggle status (`generated` <-> `exposed`), import/export individual JSON files,
+and compile `exposure_history.md` for manual attachment to external AI chatbots.
 
 ## Error Responses
 

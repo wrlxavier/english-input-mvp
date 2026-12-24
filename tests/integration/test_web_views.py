@@ -1,5 +1,7 @@
 """Integration tests for the stateless Prompt Builder & ZIP Generator web UI."""
 
+import re
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -33,6 +35,19 @@ def test_home_page_renders_prompt_builder_and_zip_generator() -> None:
     assert "pb-noticing-focus" in body
     assert "pb-expressive-audio" in body
     assert "Expressive ElevenLabs Audio Tags" in body
+    assert "pb-use-exposure-history" in body
+    assert "Use exposure history (i + 1)" in body
+    history_checkbox_match = re.search(
+        r'<input[^>]*id="pb-use-exposure-history"[^>]*>',
+        body,
+    )
+    assert history_checkbox_match is not None
+    assert "checked" not in history_checkbox_match.group(0)
+    assert "Exposure History" in body
+    assert "panel-history" in body
+    assert "history-export-md-btn" in body
+    assert "history-import-btn" in body
+    assert "Exposure record, not mastery." in body
     assert "pb-extra-instructions" in body
     assert "Copy Prompt" in body
     assert "Generate &amp; Download Bundle (.zip)" in body

@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 
 from presentation.dependencies import SettingsDependency
 from presentation.prompt_templates import (
+    EXPOSURE_HISTORY_GUIDANCE_BLOCK,
     EXPRESSIVE_AUDIO_DISABLED_INSTRUCTION,
     EXPRESSIVE_AUDIO_ENABLED_INSTRUCTION,
     load_study_material_template,
@@ -36,8 +37,10 @@ def material_generator_page(
                 "default_speakers_count": 2,
                 "default_turns_count": 8,
                 "default_expressive_audio": True,
+                "default_use_exposure_history": False,
                 "audio_direction_enabled": EXPRESSIVE_AUDIO_ENABLED_INSTRUCTION,
                 "audio_direction_disabled": EXPRESSIVE_AUDIO_DISABLED_INSTRUCTION,
+                "history_guidance_enabled": EXPOSURE_HISTORY_GUIDANCE_BLOCK,
             },
         },
     )

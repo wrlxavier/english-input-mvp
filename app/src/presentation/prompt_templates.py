@@ -29,6 +29,12 @@ EXPRESSIVE_AUDIO_DISABLED_INSTRUCTION = (
     "rely only on natural punctuation (`...`, `—`, commas) for phrasing."
 )
 
+EXPOSURE_HISTORY_GUIDANCE_BLOCK = """### Learner Exposure History (i + 1 Principle)
+The user is attaching a compiled Markdown file (`exposure_history.md`) summarizing the learner's English exposure history.
+- Treat this file strictly as an **exposure** record (materials previously generated and/or presented) — do **not** assume all listed structures or vocabulary have been mastered.
+- Apply the comprehensible input (`i + 1`) principle: use familiar contexts, grammatical structures, and vocabulary from the history as a reliable foundation, while avoiding literal repetition of identical scenarios, phrasings, or approaches.
+- Introduce a small, controlled increase in difficulty (for example, pairing known structures with slightly richer collocations, a new discourse connector, a subtle register shift, or a natural grammatical extension)."""  # noqa: E501
+
 _TEXT_FENCE_RE = re.compile(r"```text\s*(.*?)\s*```", re.DOTALL)
 
 
@@ -97,6 +103,13 @@ def format_audio_direction(*, expressive_audio: bool = True) -> str:
     )
 
 
+def format_history_guidance(*, use_exposure_history: bool = False) -> str:
+    """Return optional *i + 1* exposure-history prompt guidance (empty if off)."""
+    if not use_exposure_history:
+        return ""
+    return f"{EXPOSURE_HISTORY_GUIDANCE_BLOCK}\n\n"
+
+
 def build_study_material_prompt(
     *,
     topic: str,
@@ -105,6 +118,7 @@ def build_study_material_prompt(
     turns_count: int = 8,
     noticing_focus: str | None = None,
     expressive_audio: bool = True,
+    use_exposure_history: bool = False,
     extra_instructions: str | None = None,
     prompts_dir: Path | None = None,
 ) -> str:
@@ -118,6 +132,8 @@ def build_study_material_prompt(
         noticing_focus: Optional grammar, discourse, or connected-speech focus.
         expressive_audio: Whether to instruct the LLM to include ElevenLabs
             inline Audio Tags in ``tts_text``.
+        use_exposure_history: Whether to include the *i + 1* instruction block
+            telling the LLM that an exposure-history Markdown file is attached.
         extra_instructions: Optional free-text instructions.
         prompts_dir: Optional directory override for unit testing.
 
@@ -162,6 +178,10 @@ def build_study_material_prompt(
         .replace(
             "{{AUDIO_DIRECTION}}",
             format_audio_direction(expressive_audio=expressive_audio),
+        )
+        .replace(
+            "{{HISTORY_GUIDANCE}}",
+            format_history_guidance(use_exposure_history=use_exposure_history),
         )
         .replace("{{EXTRA_INSTRUCTIONS}}", extra)
     )

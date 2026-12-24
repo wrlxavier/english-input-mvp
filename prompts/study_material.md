@@ -34,6 +34,7 @@ matching distinct slot(s) for the topic and characters:
 | `{{NOTICING_FOCUS}}` | Optional grammar, discourse, or connected-speech focus (or `Choose a high-value feature for this topic and level.`). |
 | `{{SPEAKER_SLOTS}}` | Available voice catalog (`voice_slot_A`–`voice_slot_D`) and casting instruction for the selected speaker count. |
 | `{{AUDIO_DIRECTION}}` | ElevenLabs inline Audio Tags rules for `tts_text` (enabled by default in the Prompt Builder, or disabled to emit plain tagless speech). |
+| `{{HISTORY_GUIDANCE}}` | Optional *i + 1* exposure-history instruction block (empty when disabled in the Prompt Builder). |
 | `{{EXTRA_INSTRUCTIONS}}` | Optional free-text notes (or `None.`). |
 
 ## Prompt to Copy
@@ -82,7 +83,7 @@ matches the schema below exactly.
 8. Keep `noticing_focus` aligned with the requested focus (or choose one clear, practical grammar, discourse, or connected-speech feature matching the topic and level).
 9. Respect `extra_instructions` when provided.
 
-### Strict Output Schema
+{{HISTORY_GUIDANCE}}### Strict Output Schema
 Return ONLY a single valid JSON object (no explanations, no preamble, no
 trailing commentary). Do NOT include legacy fields such as `session_id`,
 `anki_candidates`, `speaking_prompt`, `writing_prompt`, `wcf_focus`,
@@ -102,6 +103,12 @@ Required top-level keys:
   - `slash_reading`: non-empty clean string (exact words of `text` with ` / ` delimiters, no Audio Tags)
   - `cloze_text`: non-empty clean string (exact words of `text` with `{{c1::...}}` markers, no Audio Tags)
   - `voice_profile`: one of `"voice_slot_A"`, `"voice_slot_B"`, `"voice_slot_C"`, or `"voice_slot_D"`
+- `exposure_metadata` (optional object, recommended for tracking *i + 1* exposure history):
+  - `keywords`: array of concise thematic keywords or subtopics
+  - `tags`: array of concise category tags (e.g., `"workplace"`, `"dialogue"`, `"hedging"`)
+  - `structures`: array of English grammatical, linguistic, or discourse structures used
+  - `vocabulary`: array of key words, collocations, phrasal verbs, or idioms
+  - `pedagogical_notes`: brief string summarizing focus and natural next-step observations (or null)
 
 ### Validation Checklist Before Responding
 - Valid JSON (double quotes only, no trailing commas, no comments).
@@ -112,6 +119,7 @@ Required top-level keys:
 - When `tts_text` is provided, removing its bracketed `[...]` cues leaves the exact spoken words of `text`, spoken words are never placed inside `[...]`, no SSML tags are used, and Audio Tags stay restrained (typically 1–2 cues per turn).
 - Every `turns[].slash_reading` contains the exact words of `text` chunked with ` / `.
 - Every `turns[].cloze_text` uses non-nested `{{c1::...}}` markers.
+- When `exposure_metadata` is included, keep all fields concise and free of `[...]` Audio Tags and SSML markup.
 - No extra prose outside the JSON object.
 ```
 
@@ -159,6 +167,21 @@ directly with `POST /api/v1/materials/generate`:
       "cloze_text": "Oh, awesome — I'll send a quick recap so everyone's {{c1::on the same page}}.",
       "voice_profile": "voice_slot_B"
     }
-  ]
+  ],
+  "exposure_metadata": {
+    "keywords": ["deadline negotiation", "sprint review"],
+    "tags": ["workplace", "dialogue", "hedging"],
+    "structures": [
+      "could we + base verb for polite requests",
+      "as long as + present simple for conditional boundaries"
+    ],
+    "vocabulary": [
+      "push the demo back",
+      "a bit more time",
+      "lock the scope",
+      "on the same page"
+    ],
+    "pedagogical_notes": "Focused on polite hedging and conditional agreement in a low-tension team check-in."
+  }
 }
 ```

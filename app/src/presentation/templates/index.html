@@ -38,6 +38,18 @@
       <span class="step-number">2</span>
       <span>Generate ZIP Bundle</span>
     </button>
+    <button
+      type="button"
+      role="tab"
+      id="tab-history"
+      class="step-tab"
+      aria-selected="false"
+      aria-controls="panel-history"
+      data-step-tab="history"
+    >
+      <span class="step-number">3</span>
+      <span>Exposure History</span>
+    </button>
   </div>
 
   <section
@@ -129,6 +141,23 @@
               <strong>Expressive ElevenLabs Audio Tags</strong>
               <span class="field-hint">
                 Ask the AI for inline cues (e.g., <code>[sighs]</code>, <code>[whispers]</code>) in <code>tts_text</code> for <code>eleven_v4</code> / <code>eleven_v3</code>. Automatically stripped on legacy models and always removed from PDFs.
+              </span>
+            </span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label class="checkbox-field" for="pb-use-exposure-history">
+            <input
+              id="pb-use-exposure-history"
+              name="use_exposure_history"
+              type="checkbox"
+              class="checkbox-input"
+            />
+            <span class="checkbox-copy">
+              <strong>Use exposure history (i + 1)</strong>
+              <span class="field-hint">
+                Adds instructions telling the chatbot you are attaching <code>exposure_history.md</code> exported from the Exposure History tab.
               </span>
             </span>
           </label>
@@ -243,6 +272,79 @@
           </button>
         </div>
       </form>
+    </div>
+  </section>
+
+  <section
+    id="panel-history"
+    role="tabpanel"
+    aria-labelledby="tab-history"
+    class="generator-section"
+    hidden
+  >
+    <div class="card generator-card">
+      <div class="generator-header">
+        <div>
+          <h2 class="card-title">Exposure History</h2>
+          <p class="field-hint">
+            Stored locally in your browser (IndexedDB) alongside <code>artifacts/exposure.json</code> inside each downloaded <code>.zip</code>. The server remains stateless.
+          </p>
+        </div>
+        <div class="history-header-actions">
+          <input
+            type="file"
+            id="history-import-input"
+            accept=".json,application/json"
+            multiple
+            hidden
+          />
+          <button type="button" id="history-import-btn" class="btn btn-secondary btn-sm">
+            Import JSON(s)
+          </button>
+          <button type="button" id="history-export-md-btn" class="btn btn-primary btn-sm">
+            Export History (.md)
+          </button>
+        </div>
+      </div>
+
+      <div class="notice notice-info" role="note">
+        <strong>Exposure record, not mastery.</strong>
+        Items listed here reflect materials generated or presented to you—they do not assume mastery or retention. New bundles start as <code>generated</code>; mark them <code>exposed</code> after working through them.
+      </div>
+
+      <div id="history-summary" class="history-summary" aria-live="polite"></div>
+
+      <div class="history-filters">
+        <div class="field">
+          <label for="history-search" class="field-label">Search</label>
+          <input
+            id="history-search"
+            type="search"
+            class="text-input"
+            placeholder="Filter by topic, keyword, structure, or vocabulary..."
+          />
+        </div>
+        <div class="field">
+          <label for="history-status-filter" class="field-label">Status</label>
+          <select id="history-status-filter" class="select-input">
+            <option value="">All statuses</option>
+            <option value="exposed">exposed</option>
+            <option value="generated">generated</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="history-level-filter" class="field-label">Level</label>
+          <select id="history-level-filter" class="select-input">
+            <option value="">All levels</option>
+            <option value="B1">B1</option>
+            <option value="B2">B2</option>
+            <option value="C1">C1</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="history-feedback" class="feedback" role="alert" aria-live="polite" hidden></div>
+      <div id="history-list" class="history-list"></div>
     </div>
   </section>
 

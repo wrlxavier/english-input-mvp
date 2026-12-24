@@ -24,6 +24,7 @@ def test_load_study_material_template_reads_four_voice_profiles() -> None:
         "{{NOTICING_FOCUS}}",
         "{{SPEAKER_SLOTS}}",
         "{{AUDIO_DIRECTION}}",
+        "{{HISTORY_GUIDANCE}}",
         "{{EXTRA_INSTRUCTIONS}}",
     ):
         assert placeholder in template
@@ -80,9 +81,13 @@ def test_build_study_material_prompt_interpolates_all_placeholders() -> None:
         "{{NOTICING_FOCUS}}",
         "{{SPEAKER_SLOTS}}",
         "{{AUDIO_DIRECTION}}",
+        "{{HISTORY_GUIDANCE}}",
         "{{EXTRA_INSTRUCTIONS}}",
     ):
         assert placeholder not in prompt
+
+    assert "Learner Exposure History" not in prompt
+    assert "exposure_history.md" not in prompt
 
     assert "tts_text" in prompt
     assert "[whispers]" in prompt
@@ -101,6 +106,30 @@ def test_build_study_material_prompt_supports_disabling_audio_tags() -> None:
     assert "Disabled" in prompt
     assert "Do NOT include any square-bracket" in prompt
     assert "[whispers] Come closer." not in prompt
+
+
+def test_build_study_material_prompt_includes_i_plus_one_history_when_enabled() -> None:
+    without_history = build_study_material_prompt(
+        topic="Daily routine",
+        use_exposure_history=False,
+    )
+    with_history = build_study_material_prompt(
+        topic="Daily routine",
+        use_exposure_history=True,
+    )
+
+    assert "Learner Exposure History" not in without_history
+    assert "exposure_history.md" not in without_history
+
+    assert "### Learner Exposure History (i + 1 Principle)" in with_history
+    assert "exposure_history.md" in with_history
+    assert "exposure" in with_history
+    assert (
+        "do **not** assume all listed structures or vocabulary have been mastered"
+        in with_history
+    )
+    assert "avoiding literal repetition" in with_history
+    assert "small, controlled increase in difficulty" in with_history
 
 
 def test_build_study_material_prompt_validates_inputs() -> None:

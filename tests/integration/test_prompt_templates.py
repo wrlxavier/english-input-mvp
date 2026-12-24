@@ -14,6 +14,7 @@ from application import (
     AUDIO_FILENAME,
     AUDIO_PARTS_DIR,
     CLOZE_PDF_FILENAME,
+    EXPOSURE_JSON_FILENAME,
     FULL_TEXT_PDF_FILENAME,
     MATERIAL_JSON_FILENAME,
     SynthesizedAudio,
@@ -88,6 +89,7 @@ def test_study_material_prompt_example_generates_valid_zip_bundle() -> None:
             CLOZE_PDF_FILENAME,
             FULL_TEXT_PDF_FILENAME,
             MATERIAL_JSON_FILENAME,
+            EXPOSURE_JSON_FILENAME,
             f"{AUDIO_PARTS_DIR}/turn_01.mp3",
             f"{AUDIO_PARTS_DIR}/turn_02.mp3",
             f"{AUDIO_PARTS_DIR}/turn_03.mp3",
@@ -103,4 +105,8 @@ def test_study_material_prompt_example_generates_valid_zip_bundle() -> None:
             assert "[calm, reassuring]" not in pdf_text
             assert "[relieved, slight chuckle]" not in pdf_text
         assert json.loads(archive.read(MATERIAL_JSON_FILENAME)) == example_data
+        exposure_data = json.loads(archive.read(EXPOSURE_JSON_FILENAME))
+        assert exposure_data["metadata_source"] == "llm"
+        assert exposure_data["exposure_status"] == "generated"
+        assert exposure_data["keywords"] == ["deadline negotiation", "sprint review"]
         assert archive.read(f"{AUDIO_PARTS_DIR}/turn_01.mp3") == b"PART:1"

@@ -1,12 +1,21 @@
 """Port contract for synthesizing spoken audio from study material."""
 
+from dataclasses import dataclass
 from typing import Protocol
 
 from domain import StudyMaterial
 
 
-class AudioSynthesizer(Protocol):
-    """Synthesize study material turns into a single MP3 byte payload."""
+@dataclass(frozen=True, slots=True)
+class SynthesizedAudio:
+    """Merged audio and individual per-turn MP3 clips produced by synthesis."""
 
-    def synthesize(self, material: StudyMaterial) -> bytes:
-        """Return synthesized MP3 bytes for the provided study material."""
+    merged_mp3: bytes
+    turn_clips: tuple[tuple[str, bytes], ...] = ()
+
+
+class AudioSynthesizer(Protocol):
+    """Synthesize study material turns into merged MP3 and partial turn clips."""
+
+    def synthesize(self, material: StudyMaterial) -> SynthesizedAudio:
+        """Return merged MP3 bytes and named per-turn MP3 clips."""

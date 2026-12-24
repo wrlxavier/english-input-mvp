@@ -9,8 +9,10 @@ for generating offline English study materials:
 
 1. Configurable external-LLM prompt builder (`prompts/study_material.md`).
 2. Direct JSON-to-ZIP generator producing `audio.mp3` (via ElevenLabs),
-   `01_dictation_cloze.pdf`, and `02_full_text_slash_reading.pdf` entirely in
-   memory (with auto-cleaned temp directories only for `ffmpeg` concatenation).
+   `01_dictation_cloze.pdf`, `02_full_text_slash_reading.pdf`, and preserved
+   intermediate assets under `artifacts/` (`prompt_options.json`, `prompt.txt`,
+   `material.json`, `audio_parts/turn_XX.mp3`) entirely in memory (with
+   auto-cleaned temp directories only for `ffmpeg` concatenation).
 
 Always use **English** for code, docstrings, comments, documentation, tests,
 and commit messages.

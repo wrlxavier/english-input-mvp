@@ -3,8 +3,9 @@
 `english-input-mvp` is a local-first, single-user, **stateless** FastAPI tool
 built around **Clean Architecture**. Instead of storing study sessions or
 running an interactive study workspace in the browser, it focuses exclusively on
-building prompts for external AI chatbots and packaging synthesized audio plus
-printable PDF worksheets into an in-memory `.zip` bundle.
+building prompts for external AI chatbots and packaging synthesized audio,
+printable PDF worksheets, and workflow artifacts into an in-memory `.zip`
+bundle.
 
 ## Clean Architecture Layers
 
@@ -14,7 +15,7 @@ layers:
 | Layer | Path | Responsibility | Allowed imports |
 | --- | --- | --- | --- |
 | `domain` | `app/src/domain/` | Pure entities (`StudyMaterial`, `DialogueTurn`), invariants, and domain errors (`DomainError`, `InvalidStudyMaterialError`) | Python standard library only |
-| `application` | `app/src/application/` | Use case (`GenerateStudyBundleUseCase`), `Protocol` ports (`AudioSynthesizer`, `PdfRenderer`, `BundlePackager`), and application errors (`AudioConfigurationError`, `AudioSynthesisError`) | Python standard library and `domain` |
+| `application` | `app/src/application/` | Use case (`GenerateStudyBundleUseCase`, `BundleArtifactsInput`), `Protocol` ports (`AudioSynthesizer`, `PdfRenderer`, `BundlePackager`, `SynthesizedAudio`), and application errors (`AudioConfigurationError`, `AudioSynthesisError`) | Python standard library and `domain` |
 | `infrastructure` | `app/src/infrastructure/` | Runtime settings (`Settings`), structured JSON logging with secret redaction, `ElevenLabsAudioSynthesizer`, `FpdfStudyPdfRenderer`, and `InMemoryZipPackager` | `application`, `domain`, stdlib, configured libraries (`pydantic-settings`, `fpdf2`) |
 | `presentation` | `app/src/presentation/` | FastAPI app factory, correlation-ID request logging middleware, dependency wiring, routers (`health`, `/api/v1/materials/generate`, `GET /`), Pydantic schemas, prompt template builder, Jinja2 templates, and vanilla CSS/JS static assets | `application`, `infrastructure`, `domain`, FastAPI/Starlette/Pydantic/Jinja2 |
 
@@ -46,7 +47,8 @@ infrastructure -> application -> domain
   `io.BytesIO` + `zipfile` for in-memory packaging.
 - `presentation` acts as the composition root (`dependencies.py`), validating
   pasted JSON (stripping outer Markdown code fences), wiring adapters into the
-  use case, and mapping errors to HTTP status codes (`400`, `422`, `502`, `503`).
+  use case, forwarding optional Prompt Builder artifacts, and mapping errors to
+  HTTP status codes (`400`, `422`, `502`, `503`).
 
 The rule is enforced automatically on every `make check` run by
 [tests/unit/test_import_boundaries.py](../tests/unit/test_import_boundaries.py).
@@ -55,12 +57,12 @@ The rule is enforced automatically on every `make check` run by
 
 ```mermaid
 flowchart TD
-    U["Learner (Browser)"] --> PB["1. Prompt Builder<br/>(GET / + prompts/study_material.md)"]
+    U["Learner (Browser)"] --> PB["1. Prompt Builder<br/>(GET / + prompts/study_material.md, 1-4 speakers, slots A-D)"]
     PB --> LLM["External AI Chatbot<br/>(Gemini / Claude / ChatGPT)"]
     LLM --> JSON["Pasted JSON<br/>(raw or Markdown-fenced)"]
-    JSON --> API["2. POST /api/v1/materials/generate<br/>(strip fences + Pydantic + StudyMaterial)"]
+    JSON --> API["2. POST /api/v1/materials/generate<br/>(strip fences + Pydantic + StudyMaterial + optional prompt artifacts)"]
     API --> UC["GenerateStudyBundleUseCase"]
-    UC --> AUD["ElevenLabsAudioSynthesizer<br/>(audio.mp3 via auto-cleaned temp dir)"]
+    UC --> AUD["ElevenLabsAudioSynthesizer<br/>(audio.mp3 + artifacts/audio_parts/turn_XX.mp3)"]
     UC --> PDF["FpdfStudyPdfRenderer<br/>(01_dictation_cloze.pdf & 02_full_text_slash_reading.pdf)"]
     AUD --> ZIP["InMemoryZipPackager<br/>(io.BytesIO)"]
     PDF --> ZIP
@@ -73,6 +75,13 @@ Key architectural guarantees:
   and no `notes.md`. Turn MP3s created during multi-turn `ffmpeg` concatenation
   live inside an auto-cleaned `tempfile.TemporaryDirectory` and are deleted
   before the HTTP response is returned.
+- **Preserved workflow artifacts inside the ZIP:** each archive keeps the
+  ready-to-study deliverables at the root alongside `artifacts/material.json`,
+  `artifacts/audio_parts/turn_XX.mp3`, and (when supplied)
+  `artifacts/prompt_options.json` and `artifacts/prompt.txt` for future reuse.
+- **Four fixed voice profiles:** `voice_slot_A` (male, 20–30), `voice_slot_B`
+  (female, 20–30), `voice_slot_C` (male, mature), and `voice_slot_D` (female,
+  mature), letting the external AI cast the right voices for 1–4 speakers.
 - **Safe startup without secrets:** `ELEVENLABS_API_KEY` is optional so the
   server boots and serves the Prompt Builder even with no `.env` file. Audio
   endpoints return an explicit `503` error if synthesis is invoked without
@@ -83,9 +92,8 @@ Key architectural guarantees:
 - **Pure-Python PDFs:** `fpdf2` renders A4 worksheets without Chromium, GTK, or
   external system fonts, sanitizing smart typography to keep printed and tablet
   layouts clean.
-- **Exact bundle contract:** every archive contains exactly `audio.mp3`,
-  `01_dictation_cloze.pdf`, and `02_full_text_slash_reading.pdf`. See
-  [docs/CONTRACT.md](CONTRACT.md).
+- **ZIP contract:** see [docs/CONTRACT.md](CONTRACT.md) for the complete layout
+  of root deliverables and `artifacts/`.
 
 ## Optional CLI Wrapper & Containerized Run
 

@@ -40,17 +40,17 @@ class FakeHttpClient:
 
 def _dialogue_material() -> StudyMaterial:
     return StudyMaterial(
-        topic="Sprint review",
+        topic="Cross-generational sprint review",
         target_level="B2",
         noticing_focus="Hedging",
         turns=(
             DialogueTurn(
                 order=2,
-                speaker="Liam",
+                speaker="David",
                 text="Sounds good.",
                 slash_reading="Sounds good.",
                 cloze_text="{{c1::Sounds good}}.",
-                voice_profile="voice_slot_B",
+                voice_profile="voice_slot_C",
             ),
             DialogueTurn(
                 order=1,
@@ -58,7 +58,15 @@ def _dialogue_material() -> StudyMaterial:
                 text="Could we push the demo back?",
                 slash_reading="Could we / push the demo back?",
                 cloze_text="Could we {{c1::push the demo back}}?",
-                voice_profile="voice_slot_A",
+                voice_profile="voice_slot_B",
+            ),
+            DialogueTurn(
+                order=3,
+                speaker="Elena",
+                text="Let's confirm the scope today.",
+                slash_reading="Let's confirm / the scope today.",
+                cloze_text="Let's {{c1::confirm the scope}} today.",
+                voice_profile="voice_slot_D",
             ),
         ),
     )
@@ -86,12 +94,14 @@ def _fake_concat(paths: Sequence[Path], output_path: Path, pause_sec: float) -> 
     output_path.write_bytes(f"PAUSE={pause_sec}:".encode() + joined)
 
 
-def test_synthesize_dialogue_uses_settings_defaults_and_orders_turns() -> None:
+def test_synthesize_dialogue_maps_slots_a_to_d_and_returns_turn_clips() -> None:
     settings = Settings(
         _env_file=None,  # type: ignore[call-arg]
         ELEVENLABS_API_KEY="sk_test_secret_123",
         ELEVENLABS_VOICE_SLOT_A="voice-a",
         ELEVENLABS_VOICE_SLOT_B="voice-b",
+        ELEVENLABS_VOICE_SLOT_C="voice-c",
+        ELEVENLABS_VOICE_SLOT_D="voice-d",
         ELEVENLABS_DEFAULT_VOICE_ID="voice-default",
         ELEVENLABS_MODEL_ID="eleven_multilingual_v2",
         ELEVENLABS_OUTPUT_FORMAT="mp3_44100_128",
@@ -116,14 +126,21 @@ def test_synthesize_dialogue_uses_settings_defaults_and_orders_turns() -> None:
         concat_fn=tracking_concat,
     )
 
-    audio_bytes = synthesizer.synthesize(_dialogue_material())
+    result = synthesizer.synthesize(_dialogue_material())
 
-    assert audio_bytes == (
-        b"PAUSE=0.5:MP3:Could we push the demo back?|MP3:Sounds good."
+    assert result.merged_mp3 == (
+        b"PAUSE=0.5:MP3:Could we push the demo back?|MP3:Sounds good.|"
+        b"MP3:Let's confirm the scope today."
     )
-    assert len(client.calls) == 2
-    assert "/voice-a?" in client.calls[0]["url"]
-    assert "/voice-b?" in client.calls[1]["url"]
+    assert result.turn_clips == (
+        ("turn_01.mp3", b"MP3:Could we push the demo back?"),
+        ("turn_02.mp3", b"MP3:Sounds good."),
+        ("turn_03.mp3", b"MP3:Let's confirm the scope today."),
+    )
+    assert len(client.calls) == 3
+    assert "/voice-b?" in client.calls[0]["url"]
+    assert "/voice-c?" in client.calls[1]["url"]
+    assert "/voice-d?" in client.calls[2]["url"]
     assert client.calls[0]["headers"]["xi-api-key"] == "sk_test_secret_123"
     assert client.calls[0]["payload"]["model_id"] == "eleven_multilingual_v2"
     assert client.calls[0]["payload"]["voice_settings"] == {
@@ -146,14 +163,15 @@ def test_synthesize_monologue_falls_back_to_default_voice_without_ffmpeg() -> No
         http_client=client,
     )
 
-    audio_bytes = synthesizer.synthesize(_monologue_material())
+    result = synthesizer.synthesize(_monologue_material())
 
-    assert audio_bytes == b"MP3:Small steps compound quickly."
+    assert result.merged_mp3 == b"MP3:Small steps compound quickly."
+    assert result.turn_clips == (("turn_01.mp3", b"MP3:Small steps compound quickly."),)
     assert len(client.calls) == 1
     assert "/voice-default?" in client.calls[0]["url"]
 
 
-def test_resolve_voice_id_supports_full_short_and_default_fallback() -> None:
+def test_resolve_voice_id_supports_slots_a_to_d_and_default_fallback() -> None:
     assert (
         resolve_voice_id(
             "voice_slot_A",
@@ -164,11 +182,11 @@ def test_resolve_voice_id_supports_full_short_and_default_fallback() -> None:
     )
     assert (
         resolve_voice_id(
-            "voice_slot_B",
-            voice_map={"slot_b": "id-b"},
+            "voice_slot_D",
+            voice_map={"slot_d": "id-d"},
             default_voice_id=None,
         )
-        == "id-b"
+        == "id-d"
     )
     assert (
         resolve_voice_id(

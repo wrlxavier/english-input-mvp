@@ -5,6 +5,14 @@ from pathlib import Path
 
 PROMPTS_DIR = Path(__file__).resolve().parents[3] / "prompts"
 STUDY_MATERIAL_TEMPLATE_NAME = "study_material.md"
+MAX_SPEAKERS_COUNT = 4
+
+VOICE_SLOT_DESCRIPTIONS: tuple[str, ...] = (
+    "voice_slot_A (male, young adult, aged 20-30)",
+    "voice_slot_B (female, young adult, aged 20-30)",
+    "voice_slot_C (male, mature adult, 40s-50s+)",
+    "voice_slot_D (female, mature adult, 40s-50s+)",
+)
 
 _TEXT_FENCE_RE = re.compile(r"```text\s*(.*?)\s*```", re.DOTALL)
 
@@ -43,21 +51,25 @@ def load_study_material_template(prompts_dir: Path | None = None) -> str:
 
 
 def format_speaker_slots(speakers_count: int) -> str:
-    """Build a human-readable voice-slot assignment hint for a speaker count."""
-    if isinstance(speakers_count, bool) or speakers_count < 1:
-        raise ValueError("speakers_count must be a positive integer.")
+    """Build voice-casting guidance covering the four fixed voice profiles."""
+    if (
+        isinstance(speakers_count, bool)
+        or speakers_count < 1
+        or speakers_count > MAX_SPEAKERS_COUNT
+    ):
+        raise ValueError(
+            f"speakers_count must be an integer between 1 and {MAX_SPEAKERS_COUNT}."
+        )
 
+    catalog = "; ".join(VOICE_SLOT_DESCRIPTIONS)
     if speakers_count == 1:
-        return "Single speaker (monologue): speaker 1 -> voice_slot_A"
-    if speakers_count == 2:
         return (
-            "Two speakers (dialogue): "
-            "speaker 1 -> voice_slot_A, speaker 2 -> voice_slot_B"
+            "1 speaker (monologue) - choose the single best-fitting voice slot "
+            f"from: {catalog}."
         )
     return (
-        f"{speakers_count} speakers: "
-        "speaker 1 -> voice_slot_A, speaker 2 -> voice_slot_B, "
-        "additional speakers -> default voice slot (or null)"
+        f"{speakers_count} speakers - choose exactly {speakers_count} distinct "
+        f"voice slots matching each character's gender and age from: {catalog}."
     )
 
 
@@ -76,7 +88,7 @@ def build_study_material_prompt(
     Args:
         topic: Real-world scenario or topic for the material.
         target_level: Learner CEFR level (e.g., ``B1``, ``B2``, ``C1``).
-        speakers_count: Number of distinct speakers (``1`` = monologue).
+        speakers_count: Number of distinct speakers (``1`` to ``4``).
         turns_count: Desired number of spoken turns.
         noticing_focus: Optional grammar, discourse, or connected-speech focus.
         extra_instructions: Optional free-text instructions.
@@ -91,8 +103,14 @@ def build_study_material_prompt(
         raise ValueError("topic must not be empty.")
     if not cleaned_level:
         raise ValueError("target_level must not be empty.")
-    if isinstance(speakers_count, bool) or speakers_count < 1:
-        raise ValueError("speakers_count must be a positive integer.")
+    if (
+        isinstance(speakers_count, bool)
+        or speakers_count < 1
+        or speakers_count > MAX_SPEAKERS_COUNT
+    ):
+        raise ValueError(
+            f"speakers_count must be an integer between 1 and {MAX_SPEAKERS_COUNT}."
+        )
     if isinstance(turns_count, bool) or turns_count < 1:
         raise ValueError("turns_count must be a positive integer.")
 

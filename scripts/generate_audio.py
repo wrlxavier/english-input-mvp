@@ -164,7 +164,7 @@ def main(
     )
 
     try:
-        audio_bytes = synthesizer.synthesize(material)
+        audio_bytes = synthesizer.synthesize(material).merged_mp3
     except Exception as error:
         redacted = redact_secret(str(error), api_key)
         if redacted != str(error):

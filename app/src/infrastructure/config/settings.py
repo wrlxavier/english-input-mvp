@@ -37,6 +37,14 @@ class Settings(BaseSettings):
         alias="ELEVENLABS_VOICE_SLOT_B",
         default=None,
     )
+    elevenlabs_voice_slot_c: str | None = Field(
+        alias="ELEVENLABS_VOICE_SLOT_C",
+        default=None,
+    )
+    elevenlabs_voice_slot_d: str | None = Field(
+        alias="ELEVENLABS_VOICE_SLOT_D",
+        default=None,
+    )
     elevenlabs_default_voice_id: str | None = Field(
         alias="ELEVENLABS_DEFAULT_VOICE_ID",
         default=None,
@@ -82,6 +90,8 @@ class Settings(BaseSettings):
         "elevenlabs_api_key",
         "elevenlabs_voice_slot_a",
         "elevenlabs_voice_slot_b",
+        "elevenlabs_voice_slot_c",
+        "elevenlabs_voice_slot_d",
         "elevenlabs_default_voice_id",
         "elevenlabs_stability",
         "elevenlabs_similarity_boost",
@@ -132,12 +142,13 @@ class Settings(BaseSettings):
 
     def elevenlabs_voice_map(self) -> dict[str, str]:
         """Return normalized voice slot mappings configured in settings."""
-        voice_map: dict[str, str] = {}
-        if self.elevenlabs_voice_slot_a:
-            voice_map["voice_slot_a"] = self.elevenlabs_voice_slot_a
-        if self.elevenlabs_voice_slot_b:
-            voice_map["voice_slot_b"] = self.elevenlabs_voice_slot_b
-        return voice_map
+        slots = (
+            ("voice_slot_a", self.elevenlabs_voice_slot_a),
+            ("voice_slot_b", self.elevenlabs_voice_slot_b),
+            ("voice_slot_c", self.elevenlabs_voice_slot_c),
+            ("voice_slot_d", self.elevenlabs_voice_slot_d),
+        )
+        return {key: value for key, value in slots if value}
 
     def elevenlabs_voice_settings(self) -> dict[str, float]:
         """Return optional ElevenLabs ``voice_settings`` payload overrides."""

@@ -11,7 +11,9 @@ materials:
    - `audio.mp3` — synthesized via ElevenLabs TTS;
    - `01_dictation_cloze.pdf` — printable/tablet dictation cloze worksheet;
    - `02_full_text_slash_reading.pdf` — full-text slash-reading sheet and
-     answer key.
+     answer key;
+   - `artifacts/` — preserved workflow files (`prompt_options.json`,
+     `prompt.txt`, `material.json`, and `audio_parts/turn_XX.mp3`).
 
 > **Status:** Milestone **M5 (Pivot to Stateless Material Generator, `v0.2.0`)**
 > implementation is complete. Manual end-to-end verification with an external
@@ -75,8 +77,10 @@ ElevenLabs credentials and voice IDs in `.env`:
 
 ```bash
 ELEVENLABS_API_KEY=your_api_key
-ELEVENLABS_VOICE_SLOT_A=<PRIMARY_VOICE_ID>
-ELEVENLABS_VOICE_SLOT_B=<SECONDARY_VOICE_ID>
+ELEVENLABS_VOICE_SLOT_A=<YOUNG_MALE_20_30_VOICE_ID>
+ELEVENLABS_VOICE_SLOT_B=<YOUNG_FEMALE_20_30_VOICE_ID>
+ELEVENLABS_VOICE_SLOT_C=<MATURE_MALE_VOICE_ID>
+ELEVENLABS_VOICE_SLOT_D=<MATURE_FEMALE_VOICE_ID>
 ELEVENLABS_DEFAULT_VOICE_ID=<FALLBACK_VOICE_ID>
 ELEVENLABS_MODEL_ID=eleven_multilingual_v2
 ELEVENLABS_OUTPUT_FORMAT=mp3_44100_128
@@ -88,9 +92,16 @@ ELEVENLABS_STYLE=
 ELEVENLABS_SPEED=
 ```
 
-`voice_slot_A` and `voice_slot_B` map to `ELEVENLABS_VOICE_SLOT_A` and
-`ELEVENLABS_VOICE_SLOT_B`, falling back to `ELEVENLABS_DEFAULT_VOICE_ID` for
-single-speaker monologues or additional speakers.
+The four fixed voice slots represent:
+
+- `voice_slot_A` (`ELEVENLABS_VOICE_SLOT_A`) — male, young adult (20–30);
+- `voice_slot_B` (`ELEVENLABS_VOICE_SLOT_B`) — female, young adult (20–30);
+- `voice_slot_C` (`ELEVENLABS_VOICE_SLOT_C`) — male, mature adult;
+- `voice_slot_D` (`ELEVENLABS_VOICE_SLOT_D`) — female, mature adult.
+
+The Prompt Builder only asks how many speakers (`1`–`4`) to include and lets the
+external AI choose the best matching distinct slot(s). `ELEVENLABS_DEFAULT_VOICE_ID`
+acts as a fallback if a turn omits `voice_profile` or references an unset slot.
 
 ### 2. Install dependencies
 

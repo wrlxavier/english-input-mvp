@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Final, Protocol
 
 from application.errors import AudioConfigurationError, AudioSynthesisError
+from application.ports.audio import SynthesizedAudio
 from domain import StudyMaterial
 from infrastructure.config.settings import (
     DEFAULT_ELEVENLABS_MODEL_ID,
@@ -77,7 +78,7 @@ def resolve_voice_id(
             return fallback
         raise AudioConfigurationError(
             f"No ElevenLabs voice ID configured for voice_profile '{voice_profile}'. "
-            "Set ELEVENLABS_VOICE_SLOT_A, ELEVENLABS_VOICE_SLOT_B, or "
+            "Set ELEVENLABS_VOICE_SLOT_A through ELEVENLABS_VOICE_SLOT_D, or "
             "ELEVENLABS_DEFAULT_VOICE_ID in .env."
         )
 
@@ -341,8 +342,8 @@ class ElevenLabsAudioSynthesizer:
             concat_fn=concat_fn,
         )
 
-    def synthesize(self, material: StudyMaterial) -> bytes:
-        """Synthesize all ordered turns and return combined ``audio.mp3`` bytes."""
+    def synthesize(self, material: StudyMaterial) -> SynthesizedAudio:
+        """Synthesize all ordered turns, returning merged MP3 and partial clips."""
         if not self._api_key:
             raise AudioConfigurationError(
                 "ELEVENLABS_API_KEY is not configured. "
@@ -361,6 +362,7 @@ class ElevenLabsAudioSynthesizer:
         with tempfile.TemporaryDirectory(prefix="study_audio_") as tmp_dir_raw:
             tmp_dir = Path(tmp_dir_raw)
             turn_paths: list[Path] = []
+            turn_clips: list[tuple[str, bytes]] = []
 
             for turn in ordered_turns:
                 voice_id = resolve_voice_id(
@@ -377,9 +379,11 @@ class ElevenLabsAudioSynthesizer:
                     output_format=self._output_format,
                     voice_settings=self._voice_settings,
                 )
-                turn_path = tmp_dir / f"turn_{turn.order:02d}.mp3"
+                clip_name = f"turn_{turn.order:02d}.mp3"
+                turn_path = tmp_dir / clip_name
                 turn_path.write_bytes(audio_bytes)
                 turn_paths.append(turn_path)
+                turn_clips.append((clip_name, audio_bytes))
 
             output_path = tmp_dir / "audio.mp3"
             try:
@@ -403,4 +407,7 @@ class ElevenLabsAudioSynthesizer:
                     )
                 ) from None
 
-            return output_path.read_bytes()
+            return SynthesizedAudio(
+                merged_mp3=output_path.read_bytes(),
+                turn_clips=tuple(turn_clips),
+            )

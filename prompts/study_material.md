@@ -10,16 +10,29 @@ generate a monologue or dialogue study material as strict JSON matching
 > Outer Markdown fences like ```` ```json ... ``` ```` are stripped
 > automatically.
 
+## Voice Slots
+
+Four fixed voice profiles are available for ElevenLabs synthesis. The user only
+chooses the number of speakers (`1` to `4`); the external AI selects the best
+matching distinct slot(s) for the topic and characters:
+
+| Slot | Profile |
+| --- | --- |
+| `voice_slot_A` | Male, young adult (20–30 years old) |
+| `voice_slot_B` | Female, young adult (20–30 years old) |
+| `voice_slot_C` | Male, mature adult (40s–50s+) |
+| `voice_slot_D` | Female, mature adult (40s–50s+) |
+
 ## Placeholders
 
 | Placeholder | Description |
 | --- | --- |
 | `{{TARGET_TOPIC}}` | Real-world topic or scenario (e.g., `Negotiating deadlines in a sprint review`). |
 | `{{TARGET_LEVEL}}` | CEFR level (e.g., `B1`, `B2`, `C1`). |
-| `{{SPEAKER_COUNT}}` | Number of speakers (`1` = monologue, `2` = dialogue, `3+` = group discussion). |
+| `{{SPEAKER_COUNT}}` | Number of speakers (`1` to `4`; `1` = monologue, `2` = dialogue, `3` = trio, `4` = group). |
 | `{{TURN_COUNT}}` | Desired number of turns (recommended: `6` to `12`). |
 | `{{NOTICING_FOCUS}}` | Optional grammar, discourse, or connected-speech focus (or `Choose a high-value feature for this topic and level.`). |
-| `{{SPEAKER_SLOTS}}` | Consistent mapping from speakers to audio voice slots (e.g., `voice_slot_A`, `voice_slot_B`). |
+| `{{SPEAKER_SLOTS}}` | Available voice catalog (`voice_slot_A`–`voice_slot_D`) and casting instruction for the selected speaker count. |
 | `{{EXTRA_INSTRUCTIONS}}` | Optional free-text notes (or `None.`). |
 
 ## Prompt to Copy
@@ -41,23 +54,28 @@ matches the schema below exactly.
 - extra_instructions: {{EXTRA_INSTRUCTIONS}}
 
 ### Structure & Spoken-English Rules
-1. Follow `speakers_count` strictly:
+1. Follow `speakers_count` strictly (`1` to `4` speakers):
    - If `speakers_count` is `1`, write a cohesive single-speaker monologue (use a realistic speaker name or `Narrator`).
-   - If `speakers_count` is `2` or more, write a natural back-and-forth conversation featuring exactly that many distinct speakers.
+   - If `speakers_count` is `2`, `3`, or `4`, write a natural conversation featuring exactly that many distinct speakers.
 2. Produce exactly `desired_turn_count` turns, numbered sequentially starting at `1`.
-3. Write natural, spontaneous spoken English — NOT stiff textbook prose:
+3. Cast voices thoughtfully from the four fixed voice slots ONLY:
+   - `voice_slot_A`: male, young adult (aged 20–30)
+   - `voice_slot_B`: female, young adult (aged 20–30)
+   - `voice_slot_C`: male, mature adult (older, seasoned voice — e.g., 40s–50s+)
+   - `voice_slot_D`: female, mature adult (older, seasoned voice — e.g., 40s–50s+)
+   Select exactly `speakers_count` distinct slots that best fit the topic, roles, and character ages/genders (for example, a young colleague vs. a senior mentor). Keep each speaker's name, gender, and age persona consistent with their assigned `voice_profile` across every turn. Never invent slots outside `voice_slot_A`, `voice_slot_B`, `voice_slot_C`, and `voice_slot_D`.
+4. Write natural, spontaneous spoken English — NOT stiff textbook prose:
    - Use contractions (e.g., "I'm", "we're", "don't", "could've", "that's").
    - Include authentic connected-speech features, softeners, hedging, and everyday collocations or phrasal verbs appropriate for `target_level`.
    - Use hesitations or discourse markers sparingly where natural (e.g., "well", "honestly", "I mean", "actually").
-4. Give every turn distinct, realistic delivery cues:
+5. Give every turn distinct, realistic delivery cues:
    - `tone_emotion`: concise emotional/attitude cue (e.g., "collaborative", "slightly hesitant", "warm and reflective").
    - `pace`: one of "slow", "natural", or "fast".
-5. Include `slash_reading` for every turn:
+6. Include `slash_reading` for every turn:
    - Keep the exact words of `text`, split into natural prosodic/breath chunks using ` / ` delimiters (roughly 2–6 words per chunk).
-6. Include `cloze_text` for every turn:
+7. Include `cloze_text` for every turn:
    - Preserve the full sentence context and wrap 1–3 high-value dictation targets (connected-speech chunks, weak forms, collocations, phrasal verbs, or key grammar forms) in `{{c1::exact phrase}}`.
    - Use only `{{c1::...}}` with no nested clozes.
-7. Assign `voice_profile` consistently per speaker following `speaker_voice_slots` (for example, speaker 1 -> `"voice_slot_A"`, speaker 2 -> `"voice_slot_B"`).
 8. Keep `noticing_focus` aligned with the requested focus (or choose one clear, practical grammar, discourse, or connected-speech feature matching the topic and level).
 9. Respect `extra_instructions` when provided.
 
@@ -79,11 +97,12 @@ Required top-level keys:
   - `text`: non-empty string
   - `slash_reading`: non-empty string (with ` / ` delimiters)
   - `cloze_text`: non-empty string (with `{{c1::...}}` markers)
-  - `voice_profile`: string or null
+  - `voice_profile`: one of `"voice_slot_A"`, `"voice_slot_B"`, `"voice_slot_C"`, or `"voice_slot_D"`
 
 ### Validation Checklist Before Responding
 - Valid JSON (double quotes only, no trailing commas, no comments).
 - Exact speaker count matches `speakers_count` and turn count matches `desired_turn_count`.
+- Every `turns[].voice_profile` is one of `voice_slot_A`, `voice_slot_B`, `voice_slot_C`, or `voice_slot_D`, consistent per speaker, with exactly `speakers_count` distinct slots used.
 - Every `turns[].order` is unique and starts at `1`.
 - Every `turns[].slash_reading` contains the exact words of `text` chunked with ` / `.
 - Every `turns[].cloze_text` uses non-nested `{{c1::...}}` markers.
@@ -109,17 +128,17 @@ directly with `POST /api/v1/materials/generate`:
       "text": "Hey, um, could we push the demo back to Friday? I mean, we're close, we just need a bit more time to polish the onboarding flow.",
       "slash_reading": "Hey, um, / could we push / the demo back to Friday? / I mean, we're close, / we just need a bit more time / to polish the onboarding flow.",
       "cloze_text": "Hey, um, could we {{c1::push the demo back}} to Friday? I mean, we're close, we just need {{c1::a bit more time}} to polish the onboarding flow.",
-      "voice_profile": "voice_slot_A"
+      "voice_profile": "voice_slot_B"
     },
     {
       "order": 2,
-      "speaker": "Liam",
-      "tone_emotion": "calm and collaborative",
+      "speaker": "David",
+      "tone_emotion": "calm and experienced",
       "pace": "natural",
       "text": "Honestly, that works for me, as long as we lock the scope before the end of the day.",
       "slash_reading": "Honestly, / that works for me, / as long as we lock the scope / before the end of the day.",
       "cloze_text": "Honestly, that works for me, {{c1::as long as}} we {{c1::lock the scope}} before the end of the day.",
-      "voice_profile": "voice_slot_B"
+      "voice_profile": "voice_slot_C"
     },
     {
       "order": 3,
@@ -129,7 +148,7 @@ directly with `POST /api/v1/materials/generate`:
       "text": "Oh, awesome — I'll send a quick recap so everyone's on the same page.",
       "slash_reading": "Oh, awesome — / I'll send a quick recap / so everyone's / on the same page.",
       "cloze_text": "Oh, awesome — I'll send a quick recap so everyone's {{c1::on the same page}}.",
-      "voice_profile": "voice_slot_A"
+      "voice_profile": "voice_slot_B"
     }
   ]
 }

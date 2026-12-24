@@ -44,21 +44,51 @@
     return output;
   }
 
+  const VOICE_SLOT_DESCRIPTIONS = [
+    "voice_slot_A (male, young adult, aged 20-30)",
+    "voice_slot_B (female, young adult, aged 20-30)",
+    "voice_slot_C (male, mature adult, 40s-50s+)",
+    "voice_slot_D (female, mature adult, 40s-50s+)",
+  ];
+
   function formatSpeakerSlots(speakersCount) {
-    if (speakersCount === 1) {
-      return "Single speaker (monologue): speaker 1 -> voice_slot_A";
-    }
-    if (speakersCount === 2) {
+    const count = Math.min(Math.max(speakersCount, 1), 4);
+    const catalog = VOICE_SLOT_DESCRIPTIONS.join("; ");
+    if (count === 1) {
       return (
-        "Two speakers (dialogue): " +
-        "speaker 1 -> voice_slot_A, speaker 2 -> voice_slot_B"
+        "1 speaker (monologue) - choose the single best-fitting voice slot " +
+        `from: ${catalog}.`
       );
     }
     return (
-      `${speakersCount} speakers: ` +
-      "speaker 1 -> voice_slot_A, speaker 2 -> voice_slot_B, " +
-      "additional speakers -> default voice slot (or null)"
+      `${count} speakers - choose exactly ${count} distinct ` +
+      `voice slots matching each character's gender and age from: ${catalog}.`
     );
+  }
+
+  function collectPromptArtifacts() {
+    const topicInput = document.getElementById("pb-topic");
+    const levelInput = document.getElementById("pb-target-level");
+    const speakersInput = document.getElementById("pb-speakers-count");
+    const turnsInput = document.getElementById("pb-turns-count");
+    const noticingInput = document.getElementById("pb-noticing-focus");
+    const extraInput = document.getElementById("pb-extra-instructions");
+    const preview = document.getElementById("pb-preview");
+
+    const rawSpeakers = Number.parseInt((speakersInput && speakersInput.value) || "2", 10);
+    const rawTurns = Number.parseInt((turnsInput && turnsInput.value) || "8", 10);
+
+    return {
+      options: {
+        topic: topicInput ? topicInput.value.trim() : "",
+        target_level: (levelInput && levelInput.value) || "B2",
+        speakers_count: Math.min(Math.max(rawSpeakers || 2, 1), 4),
+        turns_count: Math.max(rawTurns || 8, 1),
+        noticing_focus: noticingInput && noticingInput.value.trim() ? noticingInput.value.trim() : null,
+        extra_instructions: extraInput && extraInput.value.trim() ? extraInput.value.trim() : null,
+      },
+      generatedPrompt: preview ? preview.value : "",
+    };
   }
 
   async function copyTextToClipboard(text) {
@@ -151,13 +181,16 @@
       const topic =
         (topicInput && topicInput.value.trim()) || "[Enter your target topic]";
       const level = (levelInput && levelInput.value) || "B2";
-      const speakersCount = Math.max(
-        1,
-        Number.parseInt(
-          (speakersInput && speakersInput.value) ||
-            String(data.default_speakers_count || 2),
-          10
-        ) || 2
+      const speakersCount = Math.min(
+        Math.max(
+          Number.parseInt(
+            (speakersInput && speakersInput.value) ||
+              String(data.default_speakers_count || 2),
+            10
+          ) || 2,
+          1
+        ),
+        4
       );
       const turnsCount = Math.max(
         1,
@@ -253,6 +286,14 @@
 
       const formData = new FormData();
       formData.append("payload_json", textarea.value);
+      const promptArtifacts = collectPromptArtifacts();
+      formData.append(
+        "prompt_options_json",
+        JSON.stringify(promptArtifacts.options)
+      );
+      if (promptArtifacts.generatedPrompt.trim()) {
+        formData.append("generated_prompt", promptArtifacts.generatedPrompt);
+      }
 
       setLoading(true);
       if (feedback) feedback.hidden = true;
@@ -298,7 +339,7 @@
           feedback,
           "success",
           "Bundle ready",
-          `Downloaded ${filename} containing audio.mp3, 01_dictation_cloze.pdf, and 02_full_text_slash_reading.pdf.`
+          `Downloaded ${filename} with audio.mp3, 01_dictation_cloze.pdf, 02_full_text_slash_reading.pdf, and preserved workflow assets under artifacts/.`
         );
       } catch (_err) {
         showFeedback(

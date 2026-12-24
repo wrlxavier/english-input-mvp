@@ -36,6 +36,8 @@ def test_home_page_renders_prompt_builder_and_zip_generator() -> None:
     assert "Generate &amp; Download Bundle (.zip)" in body
     assert "01_dictation_cloze.pdf" in body
     assert "02_full_text_slash_reading.pdf" in body
+    assert "artifacts/" in body
+    assert "4 presets" in body
     assert "Prompt Builder only" in body
     assert "ELEVENLABS_API_KEY is not configured" in body
     assert "Anki" not in body

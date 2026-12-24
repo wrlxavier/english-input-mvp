@@ -51,6 +51,8 @@ def test_settings_defaults_allow_stateless_boot_without_api_key(
     assert settings.is_audio_configured is False
     assert settings.elevenlabs_voice_slot_a is None
     assert settings.elevenlabs_voice_slot_b is None
+    assert settings.elevenlabs_voice_slot_c is None
+    assert settings.elevenlabs_voice_slot_d is None
     assert settings.elevenlabs_default_voice_id is None
     assert settings.elevenlabs_model_id == DEFAULT_ELEVENLABS_MODEL_ID
     assert settings.elevenlabs_output_format == DEFAULT_ELEVENLABS_OUTPUT_FORMAT
@@ -68,6 +70,8 @@ def test_settings_reads_elevenlabs_overrides_and_hides_secret(
     monkeypatch.setenv("ELEVENLABS_API_KEY", "el-test-secret-12345")
     monkeypatch.setenv("ELEVENLABS_VOICE_SLOT_A", "voice-a")
     monkeypatch.setenv("ELEVENLABS_VOICE_SLOT_B", "voice-b")
+    monkeypatch.setenv("ELEVENLABS_VOICE_SLOT_C", "voice-c")
+    monkeypatch.setenv("ELEVENLABS_VOICE_SLOT_D", "voice-d")
     monkeypatch.setenv("ELEVENLABS_DEFAULT_VOICE_ID", "voice-default")
     monkeypatch.setenv("ELEVENLABS_MODEL_ID", "eleven_turbo_v2_5")
     monkeypatch.setenv("ELEVENLABS_OUTPUT_FORMAT", "mp3_22050_32")
@@ -91,6 +95,8 @@ def test_settings_reads_elevenlabs_overrides_and_hides_secret(
     assert settings.elevenlabs_voice_map() == {
         "voice_slot_a": "voice-a",
         "voice_slot_b": "voice-b",
+        "voice_slot_c": "voice-c",
+        "voice_slot_d": "voice-d",
     }
     assert settings.elevenlabs_default_voice_id == "voice-default"
     assert settings.elevenlabs_model_id == "eleven_turbo_v2_5"

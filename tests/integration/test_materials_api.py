@@ -10,10 +10,15 @@ from fastapi.testclient import TestClient
 
 from application import (
     AUDIO_FILENAME,
+    AUDIO_PARTS_DIR,
     CLOZE_PDF_FILENAME,
     FULL_TEXT_PDF_FILENAME,
+    MATERIAL_JSON_FILENAME,
+    PROMPT_OPTIONS_FILENAME,
+    PROMPT_TEXT_FILENAME,
     AudioConfigurationError,
     AudioSynthesisError,
+    SynthesizedAudio,
 )
 from domain import StudyMaterial
 from presentation.dependencies import get_audio_synthesizer
@@ -27,17 +32,25 @@ class FakeAudioSynthesizer:
         self,
         *,
         payload: bytes = b"ID3-fake-mp3-audio",
+        turn_clips: tuple[tuple[str, bytes], ...] = (
+            ("turn_01.mp3", b"clip-1"),
+            ("turn_02.mp3", b"clip-2"),
+        ),
         error: Exception | None = None,
     ) -> None:
         self._payload = payload
+        self._turn_clips = turn_clips
         self._error = error
         self.calls: list[StudyMaterial] = []
 
-    def synthesize(self, material: StudyMaterial) -> bytes:
+    def synthesize(self, material: StudyMaterial) -> SynthesizedAudio:
         self.calls.append(material)
         if self._error is not None:
             raise self._error
-        return self._payload
+        return SynthesizedAudio(
+            merged_mp3=self._payload,
+            turn_clips=self._turn_clips,
+        )
 
 
 def _sample_payload() -> dict[str, Any]:
@@ -54,11 +67,11 @@ def _sample_payload() -> dict[str, Any]:
                 "text": "Could we push the demo back to Friday?",
                 "slash_reading": "Could we push / the demo back to Friday?",
                 "cloze_text": "Could we {{c1::push the demo back}} to Friday?",
-                "voice_profile": "voice_slot_A",
+                "voice_profile": "voice_slot_B",
             },
             {
                 "order": 2,
-                "speaker": "Liam",
+                "speaker": "David",
                 "tone_emotion": "calm",
                 "pace": "natural",
                 "text": "That works for me, as long as we lock the scope.",
@@ -66,7 +79,7 @@ def _sample_payload() -> dict[str, Any]:
                 "cloze_text": (
                     "That works for me, {{c1::as long as}} we lock the scope."
                 ),
-                "voice_profile": "voice_slot_B",
+                "voice_profile": "voice_slot_C",
             },
         ],
     }
@@ -88,14 +101,27 @@ def test_health_endpoint_stays_intact() -> None:
     assert response.json() == {"status": "ok"}
 
 
-def test_generate_bundle_accepts_fenced_form_payload_and_returns_zip() -> None:
+def test_generate_bundle_preserves_prompt_artifacts_and_audio_parts() -> None:
     fake_audio = FakeAudioSynthesizer(payload=b"ID3-dialogue")
     client = _make_client(fake_audio)
-    fenced = f"```json\n{json.dumps(_sample_payload(), indent=2)}\n```"
+    raw_material = _sample_payload()
+    fenced = f"```json\n{json.dumps(raw_material, indent=2)}\n```"
+    prompt_options = {
+        "topic": "Negotiating deadlines in a sprint review",
+        "target_level": "B2",
+        "speakers_count": 2,
+        "turns_count": 2,
+        "noticing_focus": "Hedging expressions",
+        "extra_instructions": None,
+    }
 
     response = client.post(
         "/api/v1/materials/generate",
-        data={"payload_json": fenced},
+        data={
+            "payload_json": fenced,
+            "prompt_options_json": json.dumps(prompt_options),
+            "generated_prompt": "Assembled external chatbot prompt.",
+        },
     )
 
     assert response.status_code == 200
@@ -111,10 +137,23 @@ def test_generate_bundle_accepts_fenced_form_payload_and_returns_zip() -> None:
             AUDIO_FILENAME,
             CLOZE_PDF_FILENAME,
             FULL_TEXT_PDF_FILENAME,
+            PROMPT_OPTIONS_FILENAME,
+            PROMPT_TEXT_FILENAME,
+            MATERIAL_JSON_FILENAME,
+            f"{AUDIO_PARTS_DIR}/turn_01.mp3",
+            f"{AUDIO_PARTS_DIR}/turn_02.mp3",
         ]
         assert archive.read(AUDIO_FILENAME) == b"ID3-dialogue"
         assert archive.read(CLOZE_PDF_FILENAME).startswith(b"%PDF-")
         assert archive.read(FULL_TEXT_PDF_FILENAME).startswith(b"%PDF-")
+        assert json.loads(archive.read(PROMPT_OPTIONS_FILENAME)) == prompt_options
+        assert (
+            archive.read(PROMPT_TEXT_FILENAME)
+            == b"Assembled external chatbot prompt.\n"
+        )
+        assert json.loads(archive.read(MATERIAL_JSON_FILENAME)) == raw_material
+        assert archive.read(f"{AUDIO_PARTS_DIR}/turn_01.mp3") == b"clip-1"
+        assert archive.read(f"{AUDIO_PARTS_DIR}/turn_02.mp3") == b"clip-2"
 
 
 def test_generate_bundle_accepts_json_wrapper_and_direct_json_object() -> None:
@@ -123,7 +162,11 @@ def test_generate_bundle_accepts_json_wrapper_and_direct_json_object() -> None:
 
     wrapper_resp = client.post(
         "/api/v1/materials/generate",
-        json={"payload_json": f"```json\n{json.dumps(raw_payload)}\n```"},
+        json={
+            "payload_json": f"```json\n{json.dumps(raw_payload)}\n```",
+            "prompt_options_json": {"speakers_count": 2},
+            "generated_prompt": "Wrapper prompt",
+        },
     )
     direct_resp = client.post(
         "/api/v1/materials/generate",
@@ -132,13 +175,21 @@ def test_generate_bundle_accepts_json_wrapper_and_direct_json_object() -> None:
 
     assert wrapper_resp.status_code == 200
     assert direct_resp.status_code == 200
-    for resp in (wrapper_resp, direct_resp):
-        with zipfile.ZipFile(io.BytesIO(resp.content), mode="r") as archive:
-            assert archive.namelist() == [
-                AUDIO_FILENAME,
-                CLOZE_PDF_FILENAME,
-                FULL_TEXT_PDF_FILENAME,
-            ]
+    with zipfile.ZipFile(io.BytesIO(wrapper_resp.content), mode="r") as archive:
+        assert PROMPT_OPTIONS_FILENAME in archive.namelist()
+        assert PROMPT_TEXT_FILENAME in archive.namelist()
+        assert MATERIAL_JSON_FILENAME in archive.namelist()
+        assert f"{AUDIO_PARTS_DIR}/turn_01.mp3" in archive.namelist()
+
+    with zipfile.ZipFile(io.BytesIO(direct_resp.content), mode="r") as archive:
+        assert archive.namelist() == [
+            AUDIO_FILENAME,
+            CLOZE_PDF_FILENAME,
+            FULL_TEXT_PDF_FILENAME,
+            MATERIAL_JSON_FILENAME,
+            f"{AUDIO_PARTS_DIR}/turn_01.mp3",
+            f"{AUDIO_PARTS_DIR}/turn_02.mp3",
+        ]
 
 
 def test_generate_bundle_rejects_malformed_and_invalid_payloads() -> None:
@@ -150,6 +201,16 @@ def test_generate_bundle_rejects_malformed_and_invalid_payloads() -> None:
     )
     assert bad_json.status_code == 400
     assert bad_json.json()["code"] == "INVALID_JSON"
+
+    bad_options = client.post(
+        "/api/v1/materials/generate",
+        data={
+            "payload_json": json.dumps(_sample_payload()),
+            "prompt_options_json": "{bad",
+        },
+    )
+    assert bad_options.status_code == 400
+    assert bad_options.json()["code"] == "INVALID_JSON"
 
     empty_form = client.post(
         "/api/v1/materials/generate",

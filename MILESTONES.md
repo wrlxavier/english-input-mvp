@@ -45,7 +45,7 @@ prompt generation and packaging synthesized audio + PDF worksheets into a `.zip`
 - [x] No session data, progress logs, or notes are persisted to disk (`study_data/` and storage repositories removed).
 - [x] All Anki-related code, prompts, tests, and documentation are completely removed.
 - [x] Web UI is streamlined into a direct, frictionless workflow: **Configure & copy Prompt** -> **Paste AI JSON** -> **Download `.zip`**.
-- [x] The generated `.zip` bundle contains exactly: `audio.mp3`, `01_dictation_cloze.pdf`, and `02_full_text_slash_reading.pdf`.
+- [x] The generated `.zip` bundle contains `audio.mp3`, `01_dictation_cloze.pdf`, `02_full_text_slash_reading.pdf`, and preserved intermediate assets under `artifacts/` (`prompt_options.json`, `prompt.txt`, `material.json`, and `audio_parts/turn_XX.mp3`).
 - [ ] `make check` (Ruff, mypy strict, unit tests + import-boundary tests) and `make test-integration` pass locally and in CI. *(Passing locally; CI confirmation pending push/PR.)*
 - [x] Documentation (`README.md`, `docs/SCOPE.md`, `docs/CONTRACT.md`, `docs/ARCHITECTURE.md`, `AGENTS.md`, `MILESTONES.md`) is updated to reflect the new stateless architecture.
 - [ ] Manual end-to-end validation with an external chatbot and live ElevenLabs audio synthesis completed before tagging `v0.2.0`. *(Manual human validation and release tag pending.)*

@@ -5,17 +5,24 @@ contracts for `english-input-mvp` `v0.2.0`. No data is persisted to disk; every
 request validates the input JSON and streams the generated `.zip` archive back
 directly.
 
-## Input JSON Schema (`POST /api/v1/materials/generate`)
+## Input Schema (`POST /api/v1/materials/generate`)
 
-The endpoint accepts `payload_json` as form-data (`application/x-www-form-urlencoded`
-or `multipart/form-data`), as a JSON wrapper (`{"payload_json": "..."}`), or as
-a raw study-material JSON object (`application/json`).
+The endpoint accepts:
+
+- Form-data (`application/x-www-form-urlencoded` or `multipart/form-data`) with
+  required `payload_json` and optional `prompt_options_json` and
+  `generated_prompt`.
+- JSON (`application/json`) containing either:
+  - a wrapper object `{"payload_json": "...", "prompt_options_json": "...", "generated_prompt": "..."}`, or
+  - a raw study-material JSON object (`{"topic": ..., "target_level": ..., "turns": [...]}`).
 
 When supplied as `payload_json`, leading/trailing whitespace and outer Markdown
 code fences (for example, ```` ```json ... ``` ````) are stripped automatically
 before parsing and validation.
 
-Unknown extra fields are ignored.
+Unknown extra fields inside the study material object are ignored during domain
+validation, while the parsed JSON object is preserved inside
+`artifacts/material.json`.
 
 ### Top-Level Fields
 
@@ -31,13 +38,26 @@ Unknown extra fields are ignored.
 | Field | Type | Required | Constraints / Notes |
 | --- | --- | --- | --- |
 | `order` | `integer` | Yes | Positive integer (`>= 1`), unique within `turns`. Audio and PDFs sort turns by ascending `order`. |
-| `speaker` | `string` | Yes | Non-empty speaker name (e.g., `Maya`, `Liam`, `Narrator`). |
+| `speaker` | `string` | Yes | Non-empty speaker name (e.g., `Maya`, `David`, `Narrator`). |
 | `tone_emotion` | `string \| null` | No | Optional delivery cue (e.g., `collaborative`, `calm`). Displayed in PDF worksheets when present. Blank strings normalize to `null`. |
 | `pace` | `string \| null` | No | Optional pace cue (e.g., `slow`, `natural`, `fast`). Blank strings normalize to `null`. |
 | `text` | `string` | Yes | Non-empty full spoken transcript sent to ElevenLabs TTS. |
 | `slash_reading` | `string` | Yes | Non-empty phrase-chunked version using `/` delimiters, rendered in `02_full_text_slash_reading.pdf`. |
 | `cloze_text` | `string` | Yes | Non-empty dictation cloze version using `{{c1::...}}` (or `{{c1::...::hint}}`) markers, rendered as writable blank lines (`____________`) in `01_dictation_cloze.pdf`. |
-| `voice_profile` | `string \| null` | No | Optional voice slot label (e.g., `voice_slot_A`, `voice_slot_B`). Maps to `ELEVENLABS_VOICE_SLOT_A` / `ELEVENLABS_VOICE_SLOT_B`, falling back to `ELEVENLABS_DEFAULT_VOICE_ID`. Blank strings normalize to `null`. |
+| `voice_profile` | `string \| null` | No | Optional voice slot label from the four fixed presets below. Falls back to `ELEVENLABS_DEFAULT_VOICE_ID` if unset or unmapped. Blank strings normalize to `null`. |
+
+### Fixed Voice Slot Profiles (`voice_slot_A` – `voice_slot_D`)
+
+| Slot | Environment Variable | Voice Profile |
+| --- | --- | --- |
+| `voice_slot_A` | `ELEVENLABS_VOICE_SLOT_A` | Male, young adult (aged 20–30) |
+| `voice_slot_B` | `ELEVENLABS_VOICE_SLOT_B` | Female, young adult (aged 20–30) |
+| `voice_slot_C` | `ELEVENLABS_VOICE_SLOT_C` | Male, mature adult (40s–50s+) |
+| `voice_slot_D` | `ELEVENLABS_VOICE_SLOT_D` | Female, mature adult (40s–50s+) |
+
+The Prompt Builder only asks the user for `speakers_count` (`1` to `4`) and
+instructs the external AI chatbot to cast the most fitting distinct slot(s) for
+the roles and scenario.
 
 ### Removed Legacy Fields (M5)
 
@@ -66,17 +86,17 @@ and `progress.csv`.
       "text": "Could we push the demo back to Friday so we have time to polish the onboarding flow?",
       "slash_reading": "Could we push / the demo back to Friday / so we have time / to polish the onboarding flow?",
       "cloze_text": "Could we {{c1::push the demo back}} to Friday so we have time to {{c1::polish}} the onboarding flow?",
-      "voice_profile": "voice_slot_A"
+      "voice_profile": "voice_slot_B"
     },
     {
       "order": 2,
-      "speaker": "Liam",
-      "tone_emotion": "calm and collaborative",
+      "speaker": "David",
+      "tone_emotion": "calm and experienced",
       "pace": "natural",
       "text": "That works for me, as long as we lock the scope before the end of the day.",
       "slash_reading": "That works for me, / as long as we lock the scope / before the end of the day.",
       "cloze_text": "That works for me, {{c1::as long as}} we {{c1::lock the scope}} before the end of the day.",
-      "voice_profile": "voice_slot_B"
+      "voice_profile": "voice_slot_C"
     }
   ]
 }
@@ -92,13 +112,13 @@ and `progress.csv`.
   "turns": [
     {
       "order": 1,
-      "speaker": "Narrator",
+      "speaker": "Elena",
       "tone_emotion": "warm and reflective",
       "pace": "slow",
       "text": "You don't need an hour a day to build a real skill. Even ten focused minutes can add up faster than you think.",
       "slash_reading": "You don't need / an hour a day / to build a real skill. / Even ten focused minutes / can add up / faster than you think.",
       "cloze_text": "You don't need an hour a day to {{c1::build a real skill}}. Even ten focused minutes can {{c1::add up}} faster than you think.",
-      "voice_profile": "voice_slot_A"
+      "voice_profile": "voice_slot_D"
     }
   ]
 }
@@ -114,13 +134,29 @@ On success, `POST /api/v1/materials/generate` returns:
 - **Content-Type:** `application/zip`
 - **Content-Disposition:** `attachment; filename="<topic-slug>.zip"`
 
-The archive contains **exactly** three top-level files:
+```text
+<topic-slug>.zip
+├── audio.mp3
+├── 01_dictation_cloze.pdf
+├── 02_full_text_slash_reading.pdf
+└── artifacts/
+    ├── prompt_options.json        # included when supplied (always sent by the web UI)
+    ├── prompt.txt                 # included when supplied (always sent by the web UI)
+    ├── material.json              # formatted study material JSON from the AI chatbot
+    └── audio_parts/
+        ├── turn_01.mp3            # partial MP3 clip for each turn (ascending order)
+        └── ...
+```
 
 | Entry | Format | Description |
 | --- | --- | --- |
 | `audio.mp3` | MP3 (`audio/mpeg`) | Synthesized monologue or multi-speaker dialogue concatenated in ascending turn order with configurable pause gaps. |
 | `01_dictation_cloze.pdf` | A4 PDF | Print- and tablet-friendly dictation worksheet with header metadata, numbered turns, speaker/tone cues, and writable blank lines (`____________`). |
 | `02_full_text_slash_reading.pdf` | A4 PDF | Print- and tablet-friendly answer key and parallel/slash reading sheet with header metadata, numbered turns, speaker/tone cues, and `slash_reading` text. |
+| `artifacts/prompt_options.json` | JSON (optional) | Selected Prompt Builder options (`topic`, `target_level`, `speakers_count`, `turns_count`, `noticing_focus`, `extra_instructions`) when supplied. |
+| `artifacts/prompt.txt` | UTF-8 text (optional) | Final assembled prompt sent to the external AI chatbot when supplied. |
+| `artifacts/material.json` | JSON | Pretty-printed study material JSON (with any outer Markdown fences stripped). |
+| `artifacts/audio_parts/turn_XX.mp3` | MP3 (`audio/mpeg`) | Individual synthesized clip for each turn in ascending order (preserved for reuse or re-mixing). |
 
 ## Error Responses
 

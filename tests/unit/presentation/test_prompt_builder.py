@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from presentation.prompt_templates import (
+    VOICE_SLOT_DESCRIPTIONS,
     build_study_material_prompt,
     extract_prompt_text_block,
     format_speaker_slots,
@@ -12,7 +13,7 @@ from presentation.prompt_templates import (
 pytestmark = pytest.mark.unit
 
 
-def test_load_study_material_template_reads_repo_template() -> None:
+def test_load_study_material_template_reads_four_voice_profiles() -> None:
     template = load_study_material_template()
 
     for placeholder in (
@@ -26,35 +27,37 @@ def test_load_study_material_template_reads_repo_template() -> None:
     ):
         assert placeholder in template
 
-    assert "voice_slot_A" in template
-    assert "voice_slot_B" in template
+    for slot in ("voice_slot_A", "voice_slot_B", "voice_slot_C", "voice_slot_D"):
+        assert slot in template
+    assert "aged 20" in template
+    assert "mature adult" in template
     assert "anki_candidates" not in template or "Do NOT include" in template
-    assert "{{PROGRESS_CSV_ROWS}}" not in template
 
 
-def test_format_speaker_slots_supports_monologue_dialogue_and_group() -> None:
-    assert "monologue" in format_speaker_slots(1)
-    assert "voice_slot_A" in format_speaker_slots(1)
-    assert "voice_slot_B" not in format_speaker_slots(1)
+def test_format_speaker_slots_supports_one_to_four_speakers_with_profiles() -> None:
+    monologue = format_speaker_slots(1)
+    assert "monologue" in monologue
+    for description in VOICE_SLOT_DESCRIPTIONS:
+        assert description in monologue
 
     dialogue = format_speaker_slots(2)
-    assert "voice_slot_A" in dialogue
-    assert "voice_slot_B" in dialogue
+    assert "2 speakers" in dialogue
+    assert "exactly 2 distinct" in dialogue
 
-    group = format_speaker_slots(3)
-    assert "3 speakers" in group
-    assert "voice_slot_A" in group
-    assert "voice_slot_B" in group
+    group = format_speaker_slots(4)
+    assert "4 speakers" in group
+    assert "exactly 4 distinct" in group
 
-    with pytest.raises(ValueError, match="positive integer"):
-        format_speaker_slots(0)
+    for invalid_count in (0, -1, 5):
+        with pytest.raises(ValueError, match="between 1 and 4"):
+            format_speaker_slots(invalid_count)
 
 
 def test_build_study_material_prompt_interpolates_all_placeholders() -> None:
     prompt = build_study_material_prompt(
         topic="Negotiating deadlines",
         target_level="B2",
-        speakers_count=1,
+        speakers_count=3,
         turns_count=6,
         noticing_focus="Hedging expressions",
         extra_instructions="Keep turns concise.",
@@ -62,10 +65,12 @@ def test_build_study_material_prompt_interpolates_all_placeholders() -> None:
 
     assert "- target_topic: Negotiating deadlines" in prompt
     assert "- target_level: B2" in prompt
-    assert "- speakers_count: 1" in prompt
+    assert "- speakers_count: 3" in prompt
     assert "- desired_turn_count: 6" in prompt
     assert "- noticing_focus: Hedging expressions" in prompt
     assert "- extra_instructions: Keep turns concise." in prompt
+    assert "choose exactly 3 distinct voice slots" in prompt
+
     for placeholder in (
         "{{TARGET_TOPIC}}",
         "{{TARGET_LEVEL}}",
@@ -84,6 +89,9 @@ def test_build_study_material_prompt_validates_inputs() -> None:
 
     with pytest.raises(ValueError, match="target_level"):
         build_study_material_prompt(topic="Travel", target_level="  ")
+
+    with pytest.raises(ValueError, match="between 1 and 4"):
+        build_study_material_prompt(topic="Travel", speakers_count=5)
 
     with pytest.raises(ValueError, match="turns_count"):
         build_study_material_prompt(topic="Travel", turns_count=0)

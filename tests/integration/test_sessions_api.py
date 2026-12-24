@@ -58,14 +58,6 @@ def _sample_payload(session_id: str = "2026-W52-D01") -> dict[str, Any]:
         "speaking_prompt": "Propose a realistic timeline adjustment.",
         "writing_prompt": "Write a short follow-up email.",
         "wcf_focus": "Modal verbs and conditionals",
-        "anki_candidates": [
-            {
-                "cloze_sentence": "Could we {{c1::push the demo back}} to Friday?",
-                "target_chunk": "push the demo back",
-                "contextual_meaning": "postpone something to a later date",
-                "audio_turn_order": 1,
-            }
-        ],
     }
 
 
@@ -116,7 +108,7 @@ def test_import_list_and_get_session_with_audio(tmp_path: Path) -> None:
             "target_level": "B2",
             "noticing_focus": "Hedging expressions",
             "turn_count": 2,
-            "anki_candidate_count": 1,
+            "anki_candidate_count": 0,
             "has_audio": True,
             "created_at": "2026-12-23T18:00:00Z",
         }
@@ -125,6 +117,35 @@ def test_import_list_and_get_session_with_audio(tmp_path: Path) -> None:
     get_resp = client.get("/api/v1/sessions/2026-W52-D01")
     assert get_resp.status_code == 200
     assert get_resp.json() == created
+
+
+def test_import_session_auto_generates_unique_random_session_id(tmp_path: Path) -> None:
+    import uuid
+
+    client = _make_client(tmp_path)
+    omitted_payload = _sample_payload()
+    omitted_payload.pop("session_id")
+    blank_payload = _sample_payload()
+    blank_payload["session_id"] = "   "
+
+    first_resp = client.post(
+        "/api/v1/sessions",
+        data={"payload_json": json.dumps(omitted_payload)},
+    )
+    second_resp = client.post(
+        "/api/v1/sessions",
+        data={"payload_json": json.dumps(blank_payload)},
+    )
+
+    assert first_resp.status_code == 201
+    assert second_resp.status_code == 201
+    first_id = first_resp.json()["session_id"]
+    second_id = second_resp.json()["session_id"]
+    assert first_id != second_id
+    assert uuid.UUID(first_id).version == 4
+    assert uuid.UUID(second_id).version == 4
+    assert client.get(f"/api/v1/sessions/{first_id}").status_code == 200
+    assert client.get(f"/api/v1/sessions/{second_id}").status_code == 200
 
 
 def test_import_session_strips_markdown_code_fences(tmp_path: Path) -> None:
@@ -346,3 +367,78 @@ def test_save_recall_note_and_log_progress(tmp_path: Path) -> None:
         json={"shadowing_pct": 50},
     )
     assert missing_log.status_code == 404
+
+
+def test_import_session_persists_anki_candidates_and_validates_them(
+    tmp_path: Path,
+) -> None:
+    client = _make_client(tmp_path)
+    payload = _sample_payload("with-cards-01")
+    payload["anki_candidates"] = [
+        {
+            "front_sentence": "Could we <b>push the demo back</b> to Friday?",
+            "target_chunk": "push the demo back",
+            "pronunciation_ipa": "<b>/pʊʃ ðə ˈdɛmoʊ bæk/</b>",
+            "synonyms": "delay the demo",
+            "usage_explanation": "Soft way to propose postponing a demo.",
+            "audio_turn_order": 1,
+        },
+        {
+            "front_sentence": "That works, <b>as long as</b> we lock the scope.",
+            "target_chunk": "as long as",
+            "pronunciation_ipa": "<b>/æz lɔːŋ æz/</b>",
+            "synonyms": "",
+            "usage_explanation": "Introduces a practical condition for agreement.",
+            "audio_turn_order": 2,
+        },
+    ]
+
+    create_resp = client.post(
+        "/api/v1/sessions",
+        data={"payload_json": json.dumps(payload)},
+    )
+    assert create_resp.status_code == 201
+    created = create_resp.json()
+    assert len(created["anki_candidates"]) == 2
+    assert created["anki_candidates"][1]["synonyms"] == ""
+
+    list_resp = client.get("/api/v1/sessions")
+    assert list_resp.status_code == 200
+    assert list_resp.json()[0]["anki_candidate_count"] == 2
+
+    # Unknown audio_turn_order is rejected with domain validation error.
+    bad_turn_payload = _sample_payload("bad-card-turn")
+    bad_turn_payload["anki_candidates"] = [
+        {
+            "front_sentence": "Could we <b>push the demo back</b>?",
+            "target_chunk": "push the demo back",
+            "pronunciation_ipa": "<b>/pʊʃ ðə ˈdɛmoʊ bæk/</b>",
+            "synonyms": "",
+            "usage_explanation": "Propose postponing.",
+            "audio_turn_order": 99,
+        }
+    ]
+    bad_turn_resp = client.post(
+        "/api/v1/sessions",
+        data={"payload_json": json.dumps(bad_turn_payload)},
+    )
+    assert bad_turn_resp.status_code == 422
+    assert bad_turn_resp.json()["code"] == "DOMAIN_VALIDATION_ERROR"
+
+    # Cloze syntax inside anki_candidates is rejected.
+    cloze_card_payload = _sample_payload("cloze-card-01")
+    cloze_card_payload["anki_candidates"] = [
+        {
+            "front_sentence": "Could we {{c1::push the demo back}}?",
+            "target_chunk": "push the demo back",
+            "pronunciation_ipa": "<b>/pʊʃ ðə ˈdɛmoʊ bæk/</b>",
+            "synonyms": "",
+            "usage_explanation": "Propose postponing.",
+        }
+    ]
+    cloze_resp = client.post(
+        "/api/v1/sessions",
+        data={"payload_json": json.dumps(cloze_card_payload)},
+    )
+    assert cloze_resp.status_code == 422
+    assert cloze_resp.json()["code"] == "DOMAIN_VALIDATION_ERROR"

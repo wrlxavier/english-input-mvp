@@ -17,8 +17,8 @@ To keep the MVP simple, portable, and lock-in free:
 - **No LLM API inside the app** — generate material externally with prompt
   templates in `prompts/` and import the resulting JSON. (Optional audio
   synthesis lives in the standalone CLI script `scripts/generate_audio.py`.)
-- **No built-in SRS / Anki scheduler** — export cloze cards as `anki.tsv` for
-  direct import into Anki.
+- **No built-in SRS / Anki scheduler** — export monolingual contextual
+  flashcards as Basic HTML `anki.tsv` for direct import into Anki.
 - **Flat-file storage (`study_data/`) only** — sessions, notes, optional audio,
   and `progress.csv` live as plain files with zero database dependencies.
 
@@ -105,9 +105,11 @@ Generate study material outside the app with the copy-paste templates under
 - [prompts/weekly_session.md](prompts/weekly_session.md) — accepts recent
   `progress.csv` rows plus a target topic and outputs strict JSON matching
   [docs/CONTRACT.md](docs/CONTRACT.md).
-- [prompts/anki_cards.md](prompts/anki_cards.md) — converts target words or
-  chunks into contextual cloze cards (`anki_candidates`, never isolated
-  translations).
+- [prompts/anki_cards.md](prompts/anki_cards.md) — converts target words,
+  idioms, or grammatical structures into monolingual contextual Basic HTML
+  flashcards (never isolated translations) exportable via
+  `POST /api/v1/export/anki.tsv` or automatically from sessions via
+  `GET /api/v1/export/sessions/{session_id}/anki.tsv`.
 
 Paste generated JSON directly into `/import` or `POST /api/v1/sessions` (outer
 Markdown fences are stripped automatically).
@@ -118,7 +120,34 @@ Audio synthesis is intentionally decoupled from the FastAPI runtime in
 [scripts/generate_audio.py](scripts/generate_audio.py) (requires local `ffmpeg`
 and `ffprobe` on `PATH` and an optional `ELEVENLABS_API_KEY`).
 
-Map `voice_profile` slots from `content.json` either with CLI flags:
+Configure ElevenLabs once in `.env` (these variables are read only by the CLI
+and are never required to boot FastAPI):
+
+```bash
+ELEVENLABS_API_KEY=your_api_key
+ELEVENLABS_VOICE_SLOT_A=<PRIMARY_OR_FEMALE_VOICE_ID>
+ELEVENLABS_VOICE_SLOT_B=<SECONDARY_OR_MALE_VOICE_ID>
+ELEVENLABS_DEFAULT_VOICE_ID=<FALLBACK_VOICE_ID>
+ELEVENLABS_MODEL_ID=eleven_multilingual_v2
+ELEVENLABS_OUTPUT_FORMAT=mp3_44100_128
+ELEVENLABS_PAUSE_SEC=0.45
+ELEVENLABS_OUTPUT_FILENAME=audio.mp3
+ELEVENLABS_WRITE_TIMESTAMPS=false
+# Optional voice_settings payload overrides:
+ELEVENLABS_STABILITY=0.5
+ELEVENLABS_SIMILARITY_BOOST=0.75
+ELEVENLABS_STYLE=0.0
+ELEVENLABS_SPEED=1.0
+```
+
+Then run the script with zero flags (`output_dir` defaults to the parent
+directory of `content.json`):
+
+```bash
+uv run python scripts/generate_audio.py study_data/sessions/2026-W52-D01/content.json
+```
+
+Any CLI flag overrides the matching `.env` value:
 
 ```bash
 uv run python scripts/generate_audio.py \
@@ -126,24 +155,21 @@ uv run python scripts/generate_audio.py \
   study_data/sessions/2026-W52-D01 \
   --voice-map voice_slot_A=<VOICE_ID_A> \
   --voice-map voice_slot_B=<VOICE_ID_B> \
+  --model-id eleven_multilingual_v2 \
+  --output-format mp3_44100_128 \
   --pause-sec 0.45 \
+  --output-filename audio.mp3 \
   --write-timestamps
 ```
 
-Or via optional environment variables in `.env`:
-
-```bash
-ELEVENLABS_API_KEY=your_api_key
-ELEVENLABS_VOICE_SLOT_A=<VOICE_ID_A>
-ELEVENLABS_VOICE_SLOT_B=<VOICE_ID_B>
-# Optional fallback when a turn omits voice_profile:
-ELEVENLABS_DEFAULT_VOICE_ID=<DEFAULT_VOICE_ID>
-```
+Use `--no-write-timestamps` to override `ELEVENLABS_WRITE_TIMESTAMPS=true` for a
+single run.
 
 Each turn is cached locally as `turn_01.mp3`, `turn_02.mp3`, ... alongside
-`cache_manifest.json` keyed by content hash (text, voice ID, model, and output
-format), so re-running after editing a single turn only re-synthesizes that
-turn before regenerating `audio.mp3`. Pass `--write-timestamps` to save the
+`cache_manifest.json` keyed by content hash (text, voice ID, model, output
+format, and optional `voice_settings`), so re-running after editing a single
+turn only re-synthesizes that turn before regenerating `audio.mp3`. Pass
+`--write-timestamps` (or set `ELEVENLABS_WRITE_TIMESTAMPS=true`) to save the
 computed `start_sec` and `end_sec` fields back into the session JSON.
 
 ## Development Commands

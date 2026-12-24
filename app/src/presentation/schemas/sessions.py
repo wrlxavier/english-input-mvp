@@ -3,7 +3,7 @@
 import datetime as dt
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class DialogueTurnSchema(BaseModel):
@@ -24,13 +24,15 @@ class DialogueTurnSchema(BaseModel):
 
 
 class AnkiCandidateSchema(BaseModel):
-    """Cloze flashcard candidate included in a session payload."""
+    """Monolingual contextual flashcard payload for Anki Basic TSV export."""
 
     model_config = ConfigDict(extra="ignore")
 
-    cloze_sentence: str = Field(min_length=1)
+    front_sentence: str = Field(min_length=1)
     target_chunk: str = Field(min_length=1)
-    contextual_meaning: str = Field(min_length=1)
+    pronunciation_ipa: str = Field(min_length=1)
+    synonyms: str = ""
+    usage_explanation: str = Field(min_length=1)
     audio_turn_order: int | None = Field(default=None, ge=1)
 
 
@@ -39,7 +41,7 @@ class ImportSessionPayloadSchema(BaseModel):
 
     model_config = ConfigDict(extra="ignore")
 
-    session_id: str = Field(min_length=1)
+    session_id: str | None = None
     topic: str = Field(min_length=1)
     target_level: str = Field(min_length=1)
     noticing_focus: str = Field(min_length=1)
@@ -48,6 +50,14 @@ class ImportSessionPayloadSchema(BaseModel):
     writing_prompt: str = Field(min_length=1)
     wcf_focus: str = Field(min_length=1)
     anki_candidates: list[AnkiCandidateSchema] = Field(default_factory=list)
+
+    @field_validator("session_id", mode="before")
+    @classmethod
+    def _normalize_optional_session_id(cls, value: object) -> object:
+        """Treat blank or whitespace-only session IDs as omitted."""
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
 
 class SessionSummaryResponseSchema(BaseModel):

@@ -28,8 +28,24 @@ DEFAULT_MODEL_ID: Final[str] = "eleven_multilingual_v2"
 DEFAULT_OUTPUT_FORMAT: Final[str] = "mp3_44100_128"
 DEFAULT_PAUSE_SEC: Final[float] = 0.45
 DEFAULT_OUTPUT_FILENAME: Final[str] = "audio.mp3"
+DEFAULT_WRITE_TIMESTAMPS: Final[bool] = False
 CACHE_MANIFEST_FILENAME: Final[str] = "cache_manifest.json"
 ELEVENLABS_BASE_URL: Final[str] = "https://api.elevenlabs.io/v1/text-to-speech"
+_TRUTHY_VALUES: Final[frozenset[str]] = frozenset({"1", "true", "yes", "on"})
+_FALSY_VALUES: Final[frozenset[str]] = frozenset({"0", "false", "no", "off"})
+_VOICE_SETTING_ENV_MAP: Final[tuple[tuple[str, str], ...]] = (
+    ("ELEVENLABS_STABILITY", "stability"),
+    ("ELEVENLABS_SIMILARITY_BOOST", "similarity_boost"),
+    ("ELEVENLABS_STYLE", "style"),
+    ("ELEVENLABS_SPEED", "speed"),
+)
+
+
+def _redact_secret(text: str, secret: str) -> str:
+    """Replace any occurrence of a non-empty secret value in text."""
+    if not secret:
+        return text
+    return text.replace(secret, "[REDACTED]")
 
 
 class HttpPostClient(Protocol):
@@ -81,6 +97,21 @@ class UrllibPostClient:
             raise RuntimeError(
                 f"Failed to reach ElevenLabs API: {error.reason}"
             ) from error
+
+
+@dataclass(frozen=True, slots=True)
+class SynthesisConfig:
+    """Resolved ElevenLabs synthesis configuration from env defaults and CLI flags."""
+
+    api_key: str
+    voice_map: dict[str, str]
+    default_voice_id: str | None
+    model_id: str
+    output_format: str
+    pause_sec: float
+    output_filename: str
+    write_timestamps: bool
+    voice_settings: dict[str, float]
 
 
 @dataclass(frozen=True, slots=True)
@@ -228,21 +259,121 @@ def resolve_voice_id(
     )
 
 
+def _parse_bool_env(env: Mapping[str, str], key: str, *, default: bool) -> bool:
+    raw = env.get(key, "").strip().lower()
+    if not raw:
+        return default
+    if raw in _TRUTHY_VALUES:
+        return True
+    if raw in _FALSY_VALUES:
+        return False
+    raise ValueError(
+        f"Invalid boolean value '{env[key]}' for {key}. "
+        "Expected one of: true, false, 1, 0, yes, no, on, off."
+    )
+
+
+def _parse_float_env(env: Mapping[str, str], key: str) -> float | None:
+    raw = env.get(key, "").strip()
+    if not raw:
+        return None
+    try:
+        return float(raw)
+    except ValueError as error:
+        raise ValueError(f"Invalid float value '{env[key]}' for {key}.") from error
+
+
+def build_voice_settings(env: Mapping[str, str]) -> dict[str, float]:
+    """Build optional ElevenLabs ``voice_settings`` payload from env vars."""
+    settings: dict[str, float] = {}
+    for env_key, payload_key in _VOICE_SETTING_ENV_MAP:
+        value = _parse_float_env(env, env_key)
+        if value is not None:
+            settings[payload_key] = value
+    return settings
+
+
+def resolve_synthesis_config(
+    env: Mapping[str, str],
+    *,
+    cli_voice_map: Mapping[str, str] | None = None,
+    cli_default_voice: str | None = None,
+    cli_model_id: str | None = None,
+    cli_output_format: str | None = None,
+    cli_pause_sec: float | None = None,
+    cli_output_filename: str | None = None,
+    cli_write_timestamps: bool | None = None,
+) -> SynthesisConfig:
+    """Resolve synthesis options with precedence: CLI > env > built-in defaults."""
+    api_key = env.get("ELEVENLABS_API_KEY", "").strip()
+    voice_map = build_voice_map(env, cli_voice_map)
+    default_voice_id = (
+        (cli_default_voice.strip() if cli_default_voice else "")
+        or env.get("ELEVENLABS_DEFAULT_VOICE_ID", "").strip()
+        or None
+    )
+    model_id = (
+        (cli_model_id.strip() if cli_model_id else "")
+        or env.get("ELEVENLABS_MODEL_ID", "").strip()
+        or DEFAULT_MODEL_ID
+    )
+    output_format = (
+        (cli_output_format.strip() if cli_output_format else "")
+        or env.get("ELEVENLABS_OUTPUT_FORMAT", "").strip()
+        or DEFAULT_OUTPUT_FORMAT
+    )
+    env_pause_sec = _parse_float_env(env, "ELEVENLABS_PAUSE_SEC")
+    pause_sec = (
+        cli_pause_sec
+        if cli_pause_sec is not None
+        else (env_pause_sec if env_pause_sec is not None else DEFAULT_PAUSE_SEC)
+    )
+    output_filename = (
+        (cli_output_filename.strip() if cli_output_filename else "")
+        or env.get("ELEVENLABS_OUTPUT_FILENAME", "").strip()
+        or DEFAULT_OUTPUT_FILENAME
+    )
+    write_timestamps = (
+        cli_write_timestamps
+        if cli_write_timestamps is not None
+        else _parse_bool_env(
+            env,
+            "ELEVENLABS_WRITE_TIMESTAMPS",
+            default=DEFAULT_WRITE_TIMESTAMPS,
+        )
+    )
+    return SynthesisConfig(
+        api_key=api_key,
+        voice_map=voice_map,
+        default_voice_id=default_voice_id,
+        model_id=model_id,
+        output_format=output_format,
+        pause_sec=pause_sec,
+        output_filename=output_filename,
+        write_timestamps=write_timestamps,
+        voice_settings=build_voice_settings(env),
+    )
+
+
 def compute_turn_hash(
     *,
     text: str,
     voice_id: str,
     model_id: str,
     output_format: str,
+    voice_settings: Mapping[str, float] | None = None,
 ) -> str:
     """Compute a deterministic SHA-256 content hash for caching a turn MP3."""
+    hash_input: dict[str, Any] = {
+        "text": text,
+        "voice_id": voice_id,
+        "model_id": model_id,
+        "output_format": output_format,
+    }
+    if voice_settings:
+        hash_input["voice_settings"] = dict(voice_settings)
     canonical = json.dumps(
-        {
-            "text": text,
-            "voice_id": voice_id,
-            "model_id": model_id,
-            "output_format": output_format,
-        },
+        hash_input,
         ensure_ascii=False,
         sort_keys=True,
     )
@@ -272,6 +403,7 @@ def synthesize_turn(
     text: str,
     model_id: str,
     output_format: str,
+    voice_settings: Mapping[str, float] | None = None,
 ) -> bytes:
     """Call ElevenLabs text-to-speech endpoint for a single turn."""
     encoded_voice = urllib.parse.quote(voice_id, safe="")
@@ -282,11 +414,16 @@ def synthesize_turn(
         "Content-Type": "application/json",
         "Accept": "audio/mpeg",
     }
-    payload = {
+    payload: dict[str, Any] = {
         "text": text,
         "model_id": model_id,
     }
-    return client.post_json(url, headers=headers, payload=payload)
+    if voice_settings:
+        payload["voice_settings"] = dict(voice_settings)
+    try:
+        return client.post_json(url, headers=headers, payload=payload)
+    except RuntimeError as error:
+        raise RuntimeError(_redact_secret(str(error), api_key)) from error
 
 
 def probe_audio_duration(audio_path: Path) -> float:
@@ -425,7 +562,8 @@ def generate_session_audio(
     output_format: str = DEFAULT_OUTPUT_FORMAT,
     pause_sec: float = DEFAULT_PAUSE_SEC,
     output_filename: str = DEFAULT_OUTPUT_FILENAME,
-    write_timestamps: bool = False,
+    write_timestamps: bool = DEFAULT_WRITE_TIMESTAMPS,
+    voice_settings: Mapping[str, float] | None = None,
     http_client: HttpPostClient | None = None,
     concat_fn: Callable[[Sequence[Path], Path, float], None] | None = None,
     duration_fn: Callable[[Path], float] | None = None,
@@ -478,6 +616,7 @@ def generate_session_audio(
             voice_id=voice_id,
             model_id=model_id,
             output_format=output_format,
+            voice_settings=voice_settings,
         )
 
         existing_entry = manifest.get(filename)
@@ -499,6 +638,7 @@ def generate_session_audio(
                 text=text,
                 model_id=model_id,
                 output_format=output_format,
+                voice_settings=voice_settings,
             )
             _atomic_write_bytes(turn_path, audio_bytes)
             manifest[filename] = {
@@ -554,7 +694,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "output_dir",
         type=Path,
-        help="Directory where turn_XX.mp3 cache files and audio.mp3 are written.",
+        nargs="?",
+        default=None,
+        help=(
+            "Directory where turn_XX.mp3 cache files and audio.mp3 are written "
+            "(defaults to the parent directory of session_json)."
+        ),
     )
     parser.add_argument(
         "--env-file",
@@ -576,61 +721,96 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--model-id",
-        default=DEFAULT_MODEL_ID,
-        help=f"ElevenLabs TTS model ID (default: {DEFAULT_MODEL_ID}).",
+        default=None,
+        help=(
+            "ElevenLabs TTS model ID "
+            f"(env: ELEVENLABS_MODEL_ID, default: {DEFAULT_MODEL_ID})."
+        ),
     )
     parser.add_argument(
         "--output-format",
-        default=DEFAULT_OUTPUT_FORMAT,
-        help=f"ElevenLabs output format (default: {DEFAULT_OUTPUT_FORMAT}).",
+        default=None,
+        help=(
+            "ElevenLabs output format "
+            f"(env: ELEVENLABS_OUTPUT_FORMAT, default: {DEFAULT_OUTPUT_FORMAT})."
+        ),
     )
     parser.add_argument(
         "--pause-sec",
         type=float,
-        default=DEFAULT_PAUSE_SEC,
+        default=None,
         help=(
-            f"Silence duration between turns in seconds (default: {DEFAULT_PAUSE_SEC})."
+            "Silence duration between turns in seconds "
+            f"(env: ELEVENLABS_PAUSE_SEC, default: {DEFAULT_PAUSE_SEC})."
         ),
     )
     parser.add_argument(
         "--output-filename",
-        default=DEFAULT_OUTPUT_FILENAME,
-        help=f"Final merged audio filename (default: {DEFAULT_OUTPUT_FILENAME}).",
+        default=None,
+        help=(
+            "Final merged audio filename "
+            f"(env: ELEVENLABS_OUTPUT_FILENAME, default: {DEFAULT_OUTPUT_FILENAME})."
+        ),
     )
     parser.add_argument(
         "--write-timestamps",
-        action="store_true",
-        help="Write calculated start_sec/end_sec timestamps back into session JSON.",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help=(
+            "Write calculated start_sec/end_sec timestamps back into session JSON "
+            "(env: ELEVENLABS_WRITE_TIMESTAMPS, default: false)."
+        ),
     )
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    http_client: HttpPostClient | None = None,
+    concat_fn: Callable[[Sequence[Path], Path, float], None] | None = None,
+    duration_fn: Callable[[Path], float] | None = None,
+) -> int:
     """CLI entry point for generating session dialogue audio."""
     args = _build_parser().parse_args(argv)
     merged_env = {**load_env_file(args.env_file), **os.environ}
-
-    api_key = merged_env.get("ELEVENLABS_API_KEY", "").strip()
     cli_voice_map = parse_voice_map_entries(args.voice_map)
-    voice_map = build_voice_map(merged_env, cli_voice_map)
-    default_voice_id = (
-        args.default_voice
-        or merged_env.get("ELEVENLABS_DEFAULT_VOICE_ID", "").strip()
-        or None
+    config = resolve_synthesis_config(
+        merged_env,
+        cli_voice_map=cli_voice_map,
+        cli_default_voice=args.default_voice,
+        cli_model_id=args.model_id,
+        cli_output_format=args.output_format,
+        cli_pause_sec=args.pause_sec,
+        cli_output_filename=args.output_filename,
+        cli_write_timestamps=args.write_timestamps,
+    )
+    output_dir = (
+        args.output_dir if args.output_dir is not None else args.session_json.parent
     )
 
-    summary = generate_session_audio(
-        session_json_path=args.session_json,
-        output_dir=args.output_dir,
-        api_key=api_key,
-        voice_map=voice_map,
-        default_voice_id=default_voice_id,
-        model_id=args.model_id,
-        output_format=args.output_format,
-        pause_sec=args.pause_sec,
-        output_filename=args.output_filename,
-        write_timestamps=args.write_timestamps,
-    )
+    try:
+        summary = generate_session_audio(
+            session_json_path=args.session_json,
+            output_dir=output_dir,
+            api_key=config.api_key,
+            voice_map=config.voice_map,
+            default_voice_id=config.default_voice_id,
+            model_id=config.model_id,
+            output_format=config.output_format,
+            pause_sec=config.pause_sec,
+            output_filename=config.output_filename,
+            write_timestamps=config.write_timestamps,
+            voice_settings=config.voice_settings,
+            http_client=http_client,
+            concat_fn=concat_fn,
+            duration_fn=duration_fn,
+        )
+    except Exception as error:
+        redacted = _redact_secret(str(error), config.api_key)
+        if redacted != str(error):
+            raise RuntimeError(redacted) from None
+        raise
 
     print(
         f"Generated {summary.output_path} "

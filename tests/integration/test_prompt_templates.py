@@ -38,7 +38,9 @@ def _make_client(tmp_path: Path) -> TestClient:
     return TestClient(app)
 
 
-def test_weekly_session_prompt_example_imports_cleanly(tmp_path: Path) -> None:
+def test_weekly_session_prompt_example_imports_and_exports_anki(
+    tmp_path: Path,
+) -> None:
     raw_json = _extract_last_json_fence(WEEKLY_PROMPT_PATH)
     fenced_payload = f"```json\n{raw_json}\n```"
     client = _make_client(tmp_path)
@@ -50,41 +52,58 @@ def test_weekly_session_prompt_example_imports_cleanly(tmp_path: Path) -> None:
 
     assert response.status_code == 201
     created = response.json()
-    assert created["session_id"] == "2026-W53-D01"
+    session_id = created["session_id"]
+    assert session_id
     assert len(created["turns"]) >= 3
-    assert len(created["anki_candidates"]) >= 3
     for turn in created["turns"]:
         assert "/" in turn["slash_reading"]
         assert "{{c1::" in turn["cloze_text"]
 
+    assert len(created["anki_candidates"]) >= 1
+    for card in created["anki_candidates"]:
+        assert "<b>" in card["front_sentence"]
+        assert "{{c1::" not in card["front_sentence"]
+        assert card["pronunciation_ipa"].startswith("<b>/")
+        assert card["pronunciation_ipa"].endswith("/</b>")
+        assert "\t" not in card["front_sentence"]
+        assert "\n" not in card["usage_explanation"]
 
-def test_anki_cards_prompt_example_imports_and_exports_tsv(tmp_path: Path) -> None:
-    session_payload: dict[str, Any] = json.loads(
-        _extract_last_json_fence(WEEKLY_PROMPT_PATH)
-    )
-    anki_candidates: list[dict[str, Any]] = json.loads(
+    export_resp = client.get(f"/api/v1/export/sessions/{session_id}/anki.tsv")
+    assert export_resp.status_code == 200
+    lines = export_resp.text.splitlines()
+    assert lines[:3] == ["#separator:tab", "#html:true", "#notetype:Basic"]
+    assert len(lines[3:]) == len(created["anki_candidates"])
+    for line in lines[3:]:
+        assert len(line.split("\t")) == 2
+
+
+def test_anki_cards_prompt_example_exports_basic_html_tsv(tmp_path: Path) -> None:
+    anki_cards: list[dict[str, Any]] = json.loads(
         _extract_last_json_fence(ANKI_PROMPT_PATH)
     )
-    assert len(anki_candidates) >= 1
-    for card in anki_candidates:
-        assert "{{c1::" in card["cloze_sentence"]
-        assert "\t" not in card["cloze_sentence"]
-        assert "\t" not in card["target_chunk"]
-        assert "\t" not in card["contextual_meaning"]
+    assert len(anki_cards) >= 1
+    assert any(card["synonyms"] == "" for card in anki_cards)
+    for card in anki_cards:
+        assert "<b>" in card["front_sentence"]
+        assert "{{c1::" not in card["front_sentence"]
+        assert card["pronunciation_ipa"].startswith("<b>/")
+        assert card["pronunciation_ipa"].endswith("/</b>")
+        for key in (
+            "front_sentence",
+            "target_chunk",
+            "pronunciation_ipa",
+            "synonyms",
+            "usage_explanation",
+        ):
+            assert "\t" not in card[key]
+            assert "\n" not in card[key]
+        assert "audio_turn_order" not in card
 
-    session_payload["session_id"] = "2026-W53-D02"
-    session_payload["anki_candidates"] = anki_candidates
     client = _make_client(tmp_path)
-
-    create_response = client.post(
-        "/api/v1/sessions",
-        data={"payload_json": json.dumps(session_payload)},
-    )
-    assert create_response.status_code == 201
-
-    export_response = client.get("/api/v1/export/sessions/2026-W53-D02/anki.tsv")
+    export_response = client.post("/api/v1/export/anki.tsv", json=anki_cards)
     assert export_response.status_code == 200
-    lines = export_response.text.strip().splitlines()
-    assert len(lines) == len(anki_candidates)
-    for line in lines:
-        assert len(line.split("\t")) == 4
+    lines = export_response.text.splitlines()
+    assert lines[:3] == ["#separator:tab", "#html:true", "#notetype:Basic"]
+    assert len(lines[3:]) == len(anki_cards)
+    for line in lines[3:]:
+        assert len(line.split("\t")) == 2

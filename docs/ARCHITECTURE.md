@@ -96,8 +96,10 @@ Key storage guarantees:
   to a sibling temporary file, flush and `os.fsync()`, then atomically swap via
   `os.replace()`.
 - **Portable exports:** `progress.csv` downloads directly, `anki.tsv` exports
-  headerless 4-column cloze cards for Anki, and `bundle.zip` packages a session
-  folder (`content.json`, plus `notes.md` and `audio.<ext>` when present).
+  Anki Basic HTML flashcards (with `#separator:tab`, `#html:true`, and
+  `#notetype:Basic` directives and 2 `Front`/`Back` columns), and `bundle.zip`
+  packages a session folder (`content.json`, plus `notes.md` and `audio.<ext>`
+  when present).
 - **Seekable audio streaming:** `GET /api/v1/sessions/{session_id}/audio`
   handles HTTP `Range` requests (`206 Partial Content`, `416 Range Not
   Satisfiable`) without external media servers.
@@ -118,8 +120,8 @@ portability:
    frontier chatbot immediately with zero runtime cost or coupling.
 2. **No built-in SRS / Anki scheduler:** Spaced-repetition algorithms (SM-2,
    FSRS) and review queues are already solved problems in Anki. Exporting clean
-   tab-separated cloze cards (`anki.tsv`) avoids rebuilding a review engine and
-   keeps flashcards inside the learner's existing deck.
+   tab-separated Basic HTML flashcards (`anki.tsv`) avoids rebuilding a review
+   engine and keeps flashcards inside the learner's existing deck.
 3. **No database server (flat files only):** A single-user local study tool
    handles dozens to hundreds of sessions, not concurrent transactions. Plain
    JSON, Markdown, and CSV files require zero migrations, zero background

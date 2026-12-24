@@ -19,6 +19,7 @@ from presentation.formatting import (
     parse_cloze_segments,
     split_slash_chunks,
 )
+from presentation.prompt_templates import load_prompt_templates
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -52,6 +53,26 @@ def list_sessions_page(
         context={
             "active_nav": "sessions",
             "sessions": sessions,
+        },
+    )
+
+
+@router.get("/prompts", response_class=HTMLResponse)
+def prompt_builder_page(request: Request) -> Response:
+    """Render the client-side prompt builder reusing repository prompt templates."""
+    prompt_templates = load_prompt_templates()
+    return templates.TemplateResponse(
+        request=request,
+        name="prompts.html",
+        context={
+            "active_nav": "prompts",
+            "prompt_builder_payload": {
+                "weekly_session": prompt_templates.weekly_session,
+                "anki_cards": prompt_templates.anki_cards,
+                "default_speaker_slots": (
+                    "Two speakers: speaker 1 -> voice_slot_A, speaker 2 -> voice_slot_B"
+                ),
+            },
         },
     )
 
@@ -146,6 +167,10 @@ def study_session_page(
             "saved_recall": saved_recall,
             "client_payload": {
                 "session_id": session.session_id.value,
+                "topic": session.topic,
+                "target_level": session.target_level,
+                "noticing_focus": session.noticing_focus,
+                "wcf_focus": session.wcf_focus,
                 "has_audio": session.has_audio,
                 "turns": client_turns,
             },

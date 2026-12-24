@@ -106,14 +106,222 @@
     });
   }
 
-  function readStudyData() {
-    const el = document.getElementById("study-session-data");
+  function readJsonScript(elementId) {
+    const el = document.getElementById(elementId);
     if (!el) return null;
     try {
       return JSON.parse(el.textContent || "null");
     } catch (_err) {
       return null;
     }
+  }
+
+  function readStudyData() {
+    return readJsonScript("study-session-data");
+  }
+
+  function replaceAllTokens(template, replacements) {
+    let output = template;
+    for (const [token, value] of Object.entries(replacements)) {
+      output = output.split(token).join(value);
+    }
+    return output;
+  }
+
+  function parseRecentProgressRows(csvText, maxRows = 10) {
+    const lines = csvText
+      .replace(/\r\n/g, "\n")
+      .replace(/\r/g, "\n")
+      .split("\n")
+      .filter((line) => line.trim() !== "");
+    if (lines.length <= 1) {
+      return { text: "None yet — first session.", count: 0 };
+    }
+    const header = lines[0];
+    const dataRows = lines.slice(1).slice(-maxRows);
+    return { text: [header, ...dataRows].join("\n"), count: dataRows.length };
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+    const helper = document.createElement("textarea");
+    helper.value = text;
+    helper.setAttribute("readonly", "");
+    helper.style.position = "fixed";
+    helper.style.opacity = "0";
+    document.body.appendChild(helper);
+    helper.select();
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } finally {
+      document.body.removeChild(helper);
+    }
+    return copied;
+  }
+
+  function initPromptBuilder() {
+    const data = readJsonScript("prompt-builder-data");
+    if (!data) return;
+
+    const tabs = Array.from(document.querySelectorAll("[data-prompt-tab]"));
+    for (const tab of tabs) {
+      tab.addEventListener("click", () => {
+        for (const other of tabs) {
+          const isSelected = other === tab;
+          other.classList.toggle("is-active", isSelected);
+          other.setAttribute("aria-selected", isSelected ? "true" : "false");
+          const panelId = other.getAttribute("aria-controls");
+          const panel = panelId ? document.getElementById(panelId) : null;
+          if (panel) panel.hidden = !isSelected;
+        }
+      });
+    }
+
+    const wpTopic = document.getElementById("wp-topic");
+    const wpLevel = document.getElementById("wp-target-level");
+    const wpTurnCount = document.getElementById("wp-turn-count");
+    const wpNoticing = document.getElementById("wp-noticing-focus");
+    const wpSpeakers = document.getElementById("wp-speaker-slots");
+    const wpProgress = document.getElementById("wp-progress-csv");
+    const wpPreview = document.getElementById("wp-preview");
+    const loadProgressBtn = document.getElementById("load-progress-csv-btn");
+    const progressStatus = document.getElementById("progress-load-status");
+
+    function assembleWeeklyPrompt() {
+      if (!wpPreview || typeof data.weekly_session !== "string") return;
+      const topic =
+        (wpTopic && wpTopic.value.trim()) || "[Enter your target topic]";
+      const level = (wpLevel && wpLevel.value) || "B2";
+      const turnCount = (wpTurnCount && wpTurnCount.value.trim()) || "8";
+      const progressRows =
+        (wpProgress && wpProgress.value.trim()) || "None yet — first session.";
+      const noticingFocus = wpNoticing ? wpNoticing.value.trim() : "";
+      const speakerSlots = wpSpeakers ? wpSpeakers.value.trim() : "";
+
+      let prompt = replaceAllTokens(data.weekly_session, {
+        "{{TARGET_TOPIC}}": topic,
+        "{{TARGET_LEVEL}}": level,
+        "{{TURN_COUNT}}": turnCount,
+        "{{PROGRESS_CSV_ROWS}}": progressRows,
+      });
+
+      const extras = [];
+      if (noticingFocus) {
+        extras.push(`- requested_noticing_focus: ${noticingFocus}`);
+      }
+      if (speakerSlots) {
+        extras.push(`- speaker_slots: ${speakerSlots}`);
+      }
+      if (extras.length > 0) {
+        const marker = "### Adaptation Rules";
+        const idx = prompt.indexOf(marker);
+        const block = `${extras.join("\n")}\n\n`;
+        prompt =
+          idx !== -1
+            ? `${prompt.slice(0, idx)}${block}${prompt.slice(idx)}`
+            : `${prompt}\n\n${extras.join("\n")}`;
+      }
+
+      wpPreview.value = prompt;
+    }
+
+    const apLevel = document.getElementById("ap-target-level");
+    const apTopic = document.getElementById("ap-context-topic");
+    const apChunks = document.getElementById("ap-target-chunks");
+    const apPreview = document.getElementById("ap-preview");
+
+    function assembleAnkiPrompt() {
+      if (!apPreview || typeof data.anki_cards !== "string") return;
+      const level = (apLevel && apLevel.value) || "B2";
+      const topic =
+        (apTopic && apTopic.value.trim()) || "Everyday professional English";
+      const chunks =
+        (apChunks && apChunks.value.trim()) || "[List your target chunks]";
+
+      apPreview.value = replaceAllTokens(data.anki_cards, {
+        "{{TARGET_LEVEL}}": level,
+        "{{CONTEXT_TOPIC}}": topic,
+        "{{TARGET_CHUNKS}}": chunks,
+      });
+    }
+
+    for (const el of [
+      wpTopic,
+      wpLevel,
+      wpTurnCount,
+      wpNoticing,
+      wpSpeakers,
+      wpProgress,
+    ]) {
+      if (el) {
+        el.addEventListener("input", assembleWeeklyPrompt);
+        el.addEventListener("change", assembleWeeklyPrompt);
+      }
+    }
+
+    for (const el of [apLevel, apTopic, apChunks]) {
+      if (el) {
+        el.addEventListener("input", assembleAnkiPrompt);
+        el.addEventListener("change", assembleAnkiPrompt);
+      }
+    }
+
+    if (loadProgressBtn && wpProgress) {
+      loadProgressBtn.addEventListener("click", async () => {
+        loadProgressBtn.disabled = true;
+        if (progressStatus) progressStatus.textContent = "Loading progress.csv...";
+        try {
+          const response = await fetch("/api/v1/export/progress.csv");
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          const csvText = await response.text();
+          const parsed = parseRecentProgressRows(csvText, 10);
+          wpProgress.value = parsed.text;
+          assembleWeeklyPrompt();
+          if (progressStatus) {
+            progressStatus.textContent =
+              parsed.count > 0
+                ? `Loaded header + last ${parsed.count} row(s) from progress.csv.`
+                : "No logged rows yet — populated first-session default.";
+          }
+        } catch (_err) {
+          if (progressStatus) {
+            progressStatus.textContent =
+              "Could not load progress.csv. Verify the local server is running.";
+          }
+        } finally {
+          loadProgressBtn.disabled = false;
+        }
+      });
+    }
+
+    const copyButtons = document.querySelectorAll("[data-copy-target]");
+    for (const btn of copyButtons) {
+      btn.addEventListener("click", async () => {
+        const targetId = btn.getAttribute("data-copy-target");
+        const target = targetId ? document.getElementById(targetId) : null;
+        if (!target) return;
+        const originalLabel = btn.getAttribute("data-original-label") || btn.textContent;
+        btn.setAttribute("data-original-label", originalLabel);
+        try {
+          const ok = await copyTextToClipboard(target.value);
+          btn.textContent = ok ? "Copied!" : "Copy failed";
+        } catch (_err) {
+          btn.textContent = "Copy failed";
+        }
+        window.setTimeout(() => {
+          btn.textContent = originalLabel;
+        }, 1800);
+      });
+    }
+
+    assembleWeeklyPrompt();
+    assembleAnkiPrompt();
   }
 
   function formatTime(seconds) {
@@ -267,6 +475,12 @@
 
     document.addEventListener("keydown", (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (
+        document.querySelector("dialog[open]") ||
+        (event.target instanceof Element && event.target.closest("dialog"))
+      ) {
+        return;
+      }
       if (isEditableElement(event.target)) return;
 
       if (event.code === "Space" || event.key === " ") {
@@ -312,18 +526,94 @@
     }
   }
 
+  function buildEvaluationPrompt(studyData, evaluation) {
+    const lines = [
+      "You are an expert English coach evaluating a learner's active-study session.",
+      "Analyze the dictation cloze results (answer key + learner answers) below and generate concise, ready-to-paste entries for the **Finish & Log Session (Close the Loop)** form in `english-input-mvp`.",
+      "",
+      "### Session Metadata",
+      `- topic: ${studyData.topic || "N/A"}`,
+      `- target_level: ${studyData.target_level || "N/A"}`,
+      `- noticing_focus: ${studyData.noticing_focus || "N/A"}`,
+      `- wcf_focus: ${studyData.wcf_focus || "N/A"}`,
+      "",
+      `### Dictation Cloze Results (${evaluation.correctBlanks} / ${evaluation.totalBlanks} matched — ${evaluation.accuracyPct}%)`,
+    ];
+
+    for (const turnResult of evaluation.turns) {
+      lines.push("");
+      lines.push(
+        `#### Turn #${turnResult.order} — ${turnResult.speaker} (${turnResult.tone_emotion})`
+      );
+      lines.push(`Exact transcript: ${turnResult.text}`);
+      if (turnResult.blanks.length === 0) {
+        lines.push("- No cloze blanks in this turn.");
+      } else {
+        for (const blank of turnResult.blanks) {
+          const shownAnswer = blank.typed === "" ? "(empty)" : `"${blank.typed}"`;
+          const statusLabel =
+            blank.status === "correct"
+              ? "CORRECT"
+              : blank.status === "empty"
+                ? "EMPTY"
+                : "INCORRECT";
+          lines.push(
+            `- Blank ${blank.index + 1}: learner=${shownAnswer} | expected="${blank.expected}" [${statusLabel}]`
+          );
+        }
+      }
+    }
+
+    const recallEl = document.getElementById("recall-textarea");
+    const recallText = recallEl ? recallEl.value.trim() : "";
+    if (recallText) {
+      lines.push("");
+      lines.push("### Learner Free Recall Note (notes.md)");
+      lines.push(recallText);
+    }
+
+    lines.push("");
+    lines.push("### Task");
+    lines.push(
+      "Return ONLY the suggested values for each field below so the learner can copy and paste them directly into the **Finish & Log Session** form (keep each field concise, plain text, no Markdown fences):"
+    );
+    lines.push(
+      "- **Shadowing %**: Suggested baseline number (0–100) based on diagnostic score, plus a brief note reminding the learner to adjust after Step 5 if needed."
+    );
+    lines.push(
+      "- **Structures seen**: Comma-separated key collocations, phrasal verbs, discourse markers, or grammar patterns from the session/blanks."
+    );
+    lines.push(
+      "- **Listening gaps**: Specific connected-speech features, weak forms, linking, or missed chunks inferred from the INCORRECT/EMPTY blanks."
+    );
+    lines.push(
+      "- **Recurring speaking errors**: Likely pronunciation, rhythm, stress, or connected-speech trouble spots to watch for based on the missed chunks (mark clearly as predicted/to confirm if no audio recording was evaluated)."
+    );
+    lines.push(
+      "- **Recurring writing errors**: Spelling, grammar, article, preposition, or word-choice issues observed in the learner's typed answers (and free recall note, if included)."
+    );
+    lines.push(
+      "- **Session notes**: 1–2 concise, actionable takeaways to guide the next session (mentioning what to re-expose next time)."
+    );
+
+    return lines.join("\n");
+  }
+
   function initClozeWorkspace(studyData) {
     if (!studyData || !Array.isArray(studyData.turns)) return;
     const checkBtn = document.getElementById("cloze-check-btn");
     const resetBtn = document.getElementById("cloze-reset-btn");
+    const copyEvalBtn = document.getElementById("cloze-copy-eval-btn");
     const summaryEl = document.getElementById("cloze-summary");
     if (!checkBtn || !resetBtn) return;
 
     const clozePattern = /\{\{c\d+::(.*?)(?:::(.*?))?\}\}/gs;
+    let lastEvaluation = null;
 
     function checkAnswers() {
       let totalBlanks = 0;
       let correctBlanks = 0;
+      const turnEvaluations = [];
 
       for (const turn of studyData.turns) {
         const inputs = Array.from(
@@ -332,6 +622,7 @@
           )
         );
         const userValues = [];
+        const blankEvaluations = [];
 
         inputs.forEach((input, idx) => {
           const expected = (turn.answers && turn.answers[idx]) || "";
@@ -345,6 +636,20 @@
           totalBlanks += 1;
           if (isCorrect) correctBlanks += 1;
           userValues.push(typed);
+          blankEvaluations.push({
+            index: idx,
+            typed,
+            expected,
+            status: isCorrect ? "correct" : typed === "" ? "empty" : "incorrect",
+          });
+        });
+
+        turnEvaluations.push({
+          order: turn.order,
+          speaker: turn.speaker,
+          tone_emotion: turn.tone_emotion,
+          text: turn.text || "",
+          blanks: blankEvaluations,
         });
 
         let blankIdx = 0;
@@ -380,6 +685,18 @@
         }
       }
 
+      const accuracyPct =
+        totalBlanks > 0 ? Math.round((correctBlanks / totalBlanks) * 100) : 100;
+      lastEvaluation = {
+        totalBlanks,
+        correctBlanks,
+        accuracyPct,
+        turns: turnEvaluations,
+      };
+      if (copyEvalBtn) {
+        copyEvalBtn.hidden = false;
+      }
+
       if (summaryEl) {
         const kind =
           totalBlanks > 0 && correctBlanks === totalBlanks
@@ -413,10 +730,32 @@
         summaryEl.hidden = true;
         summaryEl.innerHTML = "";
       }
+      lastEvaluation = null;
+      if (copyEvalBtn) {
+        copyEvalBtn.hidden = true;
+      }
     }
 
     checkBtn.addEventListener("click", checkAnswers);
     resetBtn.addEventListener("click", resetAnswers);
+    if (copyEvalBtn) {
+      copyEvalBtn.addEventListener("click", async () => {
+        if (!lastEvaluation) return;
+        const originalLabel =
+          copyEvalBtn.getAttribute("data-original-label") || copyEvalBtn.textContent;
+        copyEvalBtn.setAttribute("data-original-label", originalLabel);
+        const promptText = buildEvaluationPrompt(studyData, lastEvaluation);
+        try {
+          const ok = await copyTextToClipboard(promptText);
+          copyEvalBtn.textContent = ok ? "Copied!" : "Copy failed";
+        } catch (_err) {
+          copyEvalBtn.textContent = "Copy failed";
+        }
+        window.setTimeout(() => {
+          copyEvalBtn.textContent = originalLabel;
+        }, 1800);
+      });
+    }
   }
 
   function initWorkspaceModes() {
@@ -641,8 +980,76 @@
     });
   }
 
+  function initStudyGuide() {
+    const dialog = document.getElementById("study-guide-dialog");
+    if (!dialog) return;
+
+    const closeBtn = document.getElementById("study-guide-close-btn");
+    const triggers = document.querySelectorAll("[data-help-topic]");
+    const jumpButtons = document.querySelectorAll("[data-guide-jump]");
+    const sections = Array.from(dialog.querySelectorAll("[data-guide-section]"));
+
+    function focusSection(topic) {
+      let targetSection = null;
+      for (const section of sections) {
+        const isMatch = section.getAttribute("data-guide-section") === topic;
+        section.classList.toggle("is-highlighted", isMatch);
+        if (isMatch) targetSection = section;
+      }
+      for (const btn of jumpButtons) {
+        const isMatch = btn.getAttribute("data-guide-jump") === topic;
+        btn.classList.toggle("is-active", isMatch);
+      }
+      if (targetSection) {
+        targetSection.scrollIntoView({ block: "start", behavior: "auto" });
+      }
+    }
+
+    function openGuide(topic) {
+      const resolvedTopic = topic || "overview";
+      if (!dialog.open && typeof dialog.showModal === "function") {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute("open", "");
+      }
+      focusSection(resolvedTopic);
+    }
+
+    function closeGuide() {
+      if (dialog.open && typeof dialog.close === "function") {
+        dialog.close();
+      } else {
+        dialog.removeAttribute("open");
+      }
+    }
+
+    for (const trigger of triggers) {
+      trigger.addEventListener("click", () => {
+        openGuide(trigger.getAttribute("data-help-topic"));
+      });
+    }
+
+    for (const btn of jumpButtons) {
+      btn.addEventListener("click", () => {
+        focusSection(btn.getAttribute("data-guide-jump"));
+      });
+    }
+
+    if (closeBtn) {
+      closeBtn.addEventListener("click", closeGuide);
+    }
+
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) {
+        closeGuide();
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     initImportForm();
+    initPromptBuilder();
+    initStudyGuide();
     const studyData = readStudyData();
     if (studyData) {
       initWorkspaceModes();

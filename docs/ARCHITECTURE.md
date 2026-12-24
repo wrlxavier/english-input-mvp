@@ -14,7 +14,7 @@ layers:
 
 | Layer | Path | Responsibility | Allowed imports |
 | --- | --- | --- | --- |
-| `domain` | `app/src/domain/` | Pure entities (`StudyMaterial`, `DialogueTurn`), invariants, and domain errors (`DomainError`, `InvalidStudyMaterialError`) | Python standard library only |
+| `domain` | `app/src/domain/` | Pure entities (`StudyMaterial`, `DialogueTurn` with optional `tts_text`), invariants, audio-tag sanitization (`strip_audio_tags`), and domain errors (`DomainError`, `InvalidStudyMaterialError`) | Python standard library only |
 | `application` | `app/src/application/` | Use case (`GenerateStudyBundleUseCase`, `BundleArtifactsInput`), `Protocol` ports (`AudioSynthesizer`, `PdfRenderer`, `BundlePackager`, `SynthesizedAudio`), and application errors (`AudioConfigurationError`, `AudioSynthesisError`) | Python standard library and `domain` |
 | `infrastructure` | `app/src/infrastructure/` | Runtime settings (`Settings`), structured JSON logging with secret redaction, `ElevenLabsAudioSynthesizer`, `FpdfStudyPdfRenderer`, and `InMemoryZipPackager` | `application`, `domain`, stdlib, configured libraries (`pydantic-settings`, `fpdf2`) |
 | `presentation` | `app/src/presentation/` | FastAPI app factory, correlation-ID request logging middleware, dependency wiring, routers (`health`, `/api/v1/materials/generate`, `GET /`), Pydantic schemas, prompt template builder, Jinja2 templates, and vanilla CSS/JS static assets | `application`, `infrastructure`, `domain`, FastAPI/Starlette/Pydantic/Jinja2 |
@@ -90,8 +90,17 @@ Key architectural guarantees:
   logger, and `redact_secret()` scrubs the API key from all upstream error
   messages.
 - **Pure-Python PDFs:** `fpdf2` renders A4 worksheets without Chromium, GTK, or
-  external system fonts, sanitizing smart typography to keep printed and tablet
-  layouts clean.
+  external system fonts, defensively stripping any leaked `[...]` Audio Tags
+  and sanitizing smart typography to keep printed and tablet layouts clean.
+- **Model-gated ElevenLabs Audio Tags:** `ElevenLabsAudioSynthesizer` defaults
+  to `eleven_v4` over per-turn `POST /v1/text-to-speech/{voice_id}` (preserving
+  `artifacts/audio_parts/turn_XX.mp3`, deterministic pause gaps, and fallback
+  models). A single allowlist (`AUDIO_TAG_SUPPORTED_MODELS` /
+  `model_supports_audio_tags`) preserves `[...]` cues on `eleven_v4*` and
+  `eleven_v3*`, strips them automatically on legacy models so tags are never
+  spoken aloud, drops unsupported `style`/`speed` overrides on v3/v4, and snaps
+  continuous `stability` values to discrete presets (`0.0`, `0.5`, `1.0`) on
+  `eleven_v3*`.
 - **ZIP contract:** see [docs/CONTRACT.md](CONTRACT.md) for the complete layout
   of root deliverables and `artifacts/`.
 

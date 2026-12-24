@@ -82,15 +82,41 @@ ELEVENLABS_VOICE_SLOT_B=<YOUNG_FEMALE_20_30_VOICE_ID>
 ELEVENLABS_VOICE_SLOT_C=<MATURE_MALE_VOICE_ID>
 ELEVENLABS_VOICE_SLOT_D=<MATURE_FEMALE_VOICE_ID>
 ELEVENLABS_DEFAULT_VOICE_ID=<FALLBACK_VOICE_ID>
-ELEVENLABS_MODEL_ID=eleven_multilingual_v2
+ELEVENLABS_MODEL_ID=eleven_v4
 ELEVENLABS_OUTPUT_FORMAT=mp3_44100_128
 ELEVENLABS_PAUSE_SEC=0.45
 # Optional voice_settings overrides (leave blank for model defaults):
+# Note: ELEVENLABS_STYLE and ELEVENLABS_SPEED apply only to legacy v2/v2.5
+# models and are ignored automatically on eleven_v4* / eleven_v3*.
+# On eleven_v3*, ELEVENLABS_STABILITY snaps to 0.0, 0.5, or 1.0.
 ELEVENLABS_STABILITY=
 ELEVENLABS_SIMILARITY_BOOST=
 ELEVENLABS_STYLE=
 ELEVENLABS_SPEED=
 ```
+
+### Expressive Audio Tags & Model Compatibility
+
+The default model (`eleven_v4`) supports ElevenLabs inline **Audio Tags**
+(short performance cues in square brackets such as `[sighs]`, `[whispers]`, or
+`[whispering, tense]`) passed via the optional `tts_text` field on each turn:
+
+- **Audio-Tag-capable models (tags preserved):** `eleven_v4` (default; highest
+  expressiveness and tag adherence), `eleven_v4_turbo` (low-latency, roughly
+  half the list character rate), `eleven_v3`, and `eleven_v3_conversational`.
+- **Legacy models (tags stripped automatically):** `eleven_multilingual_v2`,
+  `eleven_flash_v2_5`, `eleven_turbo_v2_5`, and any model outside the allowlist
+  never receive bracketed tags so cues are never spoken aloud.
+- **Clean worksheets guaranteed:** Both `01_dictation_cloze.pdf` and
+  `02_full_text_slash_reading.pdf` defensively strip `[...]` Audio Tags before
+  rendering, keeping printable study sheets free of synthesis cues.
+- **Per-turn synthesis:** Audio synthesis uses
+  `POST /v1/text-to-speech/{voice_id}` per turn (rather than
+  `/v1/text-to-dialogue`) so `artifacts/audio_parts/turn_XX.mp3`, deterministic
+  `ELEVENLABS_PAUSE_SEC` gaps, and legacy fallback models all stay supported.
+- **Prompt Builder control:** Toggle **Expressive ElevenLabs Audio Tags** in
+  Step 1 (enabled by default) to ask the external chatbot for restrained,
+  natural cues in `tts_text` without SSML.
 
 The four fixed voice slots represent:
 

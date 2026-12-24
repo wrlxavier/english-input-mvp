@@ -41,10 +41,29 @@ validation, while the parsed JSON object is preserved inside
 | `speaker` | `string` | Yes | Non-empty speaker name (e.g., `Maya`, `David`, `Narrator`). |
 | `tone_emotion` | `string \| null` | No | Optional delivery cue (e.g., `collaborative`, `calm`). Displayed in PDF worksheets when present. Blank strings normalize to `null`. |
 | `pace` | `string \| null` | No | Optional pace cue (e.g., `slow`, `natural`, `fast`). Blank strings normalize to `null`. |
-| `text` | `string` | Yes | Non-empty full spoken transcript sent to ElevenLabs TTS. |
-| `slash_reading` | `string` | Yes | Non-empty phrase-chunked version using `/` delimiters, rendered in `02_full_text_slash_reading.pdf`. |
-| `cloze_text` | `string` | Yes | Non-empty dictation cloze version using `{{c1::...}}` (or `{{c1::...::hint}}`) markers, rendered as writable blank lines (`____________`) in `01_dictation_cloze.pdf`. |
+| `text` | `string` | Yes | Non-empty clean spoken transcript with **no** Audio Tags and **no** SSML. Used as the audio fallback when `tts_text` is omitted. |
+| `tts_text` | `string \| null` | No | Optional expressive TTS script containing the exact spoken words of `text` enriched with ElevenLabs inline `[...]` Audio Tags (e.g., `[sighs]`, `[whispering, tense]`) and natural punctuation (`...`, `—`, `ALL CAPS`). Blank strings normalize to `null`. When synthesizing with a non-tag-capable model (e.g., `eleven_multilingual_v2`, `eleven_flash_v2_5`, `eleven_turbo_v2_5`), bracketed tags are stripped automatically so they are never read aloud. |
+| `slash_reading` | `string` | Yes | Non-empty clean phrase-chunked version using `/` delimiters, rendered in `02_full_text_slash_reading.pdf`. Any leaked `[...]` Audio Tags are stripped defensively before rendering. |
+| `cloze_text` | `string` | Yes | Non-empty clean dictation cloze version using `{{c1::...}}` (or `{{c1::...::hint}}`) markers, rendered as writable blank lines (`____________`) in `01_dictation_cloze.pdf`. Any leaked `[...]` Audio Tags are stripped defensively before rendering. |
 | `voice_profile` | `string \| null` | No | Optional voice slot label from the four fixed presets below. Falls back to `ELEVENLABS_DEFAULT_VOICE_ID` if unset or unmapped. Blank strings normalize to `null`. |
+
+### ElevenLabs Audio Tags Rules & Model Gating
+
+- **Supported models (tags preserved):** `eleven_v4` (default), `eleven_v4_turbo`,
+  `eleven_v3`, and `eleven_v3_conversational`.
+- **Legacy models (tags automatically stripped):** `eleven_multilingual_v2`,
+  `eleven_flash_v2_5`, `eleven_turbo_v2_5`, and any model outside the allowlist.
+- **Authoring rules:** Wrap short cues in square brackets immediately before
+  the words they affect (never put spoken words inside `[...]`, never use SSML
+  like `<break time="1s"/>`, and keep tags restrained — typically 1–2 cues per
+  turn). Tags persist across subsequent words in the turn until overridden.
+- **Backward compatibility:** Older JSON payloads that omit `tts_text` remain
+  fully valid; audio synthesis falls back cleanly to `text`.
+- **Spotless PDF guarantee:** Both generated PDFs strip any accidentally leaked
+  `[...]` Audio Tags across printable fields (`topic`, `noticing_focus`,
+  `speaker`, `tone_emotion`, `pace`, `cloze_text`, and `slash_reading`) while
+  preserving numeric references (e.g., `[1]`), cloze blanks (`____________`),
+  and slash-reading separators (`/`).
 
 ### Fixed Voice Slot Profiles (`voice_slot_A` – `voice_slot_D`)
 
@@ -84,6 +103,7 @@ and `progress.csv`.
       "tone_emotion": "slightly hesitant",
       "pace": "natural",
       "text": "Could we push the demo back to Friday so we have time to polish the onboarding flow?",
+      "tts_text": "[slightly hesitant] Could we push the demo back to Friday... so we have time to polish the onboarding flow?",
       "slash_reading": "Could we push / the demo back to Friday / so we have time / to polish the onboarding flow?",
       "cloze_text": "Could we {{c1::push the demo back}} to Friday so we have time to {{c1::polish}} the onboarding flow?",
       "voice_profile": "voice_slot_B"
@@ -94,6 +114,7 @@ and `progress.csv`.
       "tone_emotion": "calm and experienced",
       "pace": "natural",
       "text": "That works for me, as long as we lock the scope before the end of the day.",
+      "tts_text": "[calm, reassuring] That works for me, as long as we lock the scope before the end of the day.",
       "slash_reading": "That works for me, / as long as we lock the scope / before the end of the day.",
       "cloze_text": "That works for me, {{c1::as long as}} we {{c1::lock the scope}} before the end of the day.",
       "voice_profile": "voice_slot_C"
@@ -116,6 +137,7 @@ and `progress.csv`.
       "tone_emotion": "warm and reflective",
       "pace": "slow",
       "text": "You don't need an hour a day to build a real skill. Even ten focused minutes can add up faster than you think.",
+      "tts_text": "[warm, reflective] You don't need an hour a day to build a real skill... Even ten focused minutes can add up faster than you think.",
       "slash_reading": "You don't need / an hour a day / to build a real skill. / Even ten focused minutes / can add up / faster than you think.",
       "cloze_text": "You don't need an hour a day to {{c1::build a real skill}}. Even ten focused minutes can {{c1::add up}} faster than you think.",
       "voice_profile": "voice_slot_D"
@@ -153,7 +175,7 @@ On success, `POST /api/v1/materials/generate` returns:
 | `audio.mp3` | MP3 (`audio/mpeg`) | Synthesized monologue or multi-speaker dialogue concatenated in ascending turn order with configurable pause gaps. |
 | `01_dictation_cloze.pdf` | A4 PDF | Print- and tablet-friendly dictation worksheet with header metadata, numbered turns, speaker/tone cues, and writable blank lines (`____________`). |
 | `02_full_text_slash_reading.pdf` | A4 PDF | Print- and tablet-friendly answer key and parallel/slash reading sheet with header metadata, numbered turns, speaker/tone cues, and `slash_reading` text. |
-| `artifacts/prompt_options.json` | JSON (optional) | Selected Prompt Builder options (`topic`, `target_level`, `speakers_count`, `turns_count`, `noticing_focus`, `extra_instructions`) when supplied. |
+| `artifacts/prompt_options.json` | JSON (optional) | Selected Prompt Builder options (`topic`, `target_level`, `speakers_count`, `turns_count`, `noticing_focus`, `expressive_audio`, `extra_instructions`) when supplied. |
 | `artifacts/prompt.txt` | UTF-8 text (optional) | Final assembled prompt sent to the external AI chatbot when supplied. |
 | `artifacts/material.json` | JSON | Pretty-printed study material JSON (with any outer Markdown fences stripped). |
 | `artifacts/audio_parts/turn_XX.mp3` | MP3 (`audio/mpeg`) | Individual synthesized clip for each turn in ascending order (preserved for reuse or re-mixing). |

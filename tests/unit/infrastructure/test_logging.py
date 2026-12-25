@@ -111,7 +111,7 @@ def test_secret_values_are_never_logged_in_messages_extras_or_tracebacks(
         extra={
             "api_key": secret,
             "elevenlabs_api_key": secret,
-            "path": f"/api/v1/sessions?api_key={secret}",
+            "path": f"/api/v1/materials/generate?api_key={secret}",
         },
     )
     try:

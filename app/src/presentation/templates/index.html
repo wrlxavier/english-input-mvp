@@ -1,0 +1,352 @@
+{% extends "base.html" %}
+
+{% block title %}Study Material Generator — English Input{% endblock %}
+
+{% block content %}
+  <section class="page-header">
+    <div>
+      <p class="eyebrow">Stateless Material Generator</p>
+      <h1 class="page-title">Configure, Paste, Download</h1>
+      <p class="page-subtitle">
+        Build a prompt for your external AI chatbot, paste the JSON response back here, and download an offline <code>.zip</code> bundle with MP3 audio and two print-ready PDF worksheets.
+      </p>
+    </div>
+  </section>
+
+  <div class="step-switcher" role="tablist" aria-label="Material generator workflow">
+    <button
+      type="button"
+      role="tab"
+      id="tab-prompt"
+      class="step-tab is-active"
+      aria-selected="true"
+      aria-controls="panel-prompt"
+      data-step-tab="prompt"
+    >
+      <span class="step-number">1</span>
+      <span>Build Prompt</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      id="tab-generate"
+      class="step-tab"
+      aria-selected="false"
+      aria-controls="panel-generate"
+      data-step-tab="generate"
+    >
+      <span class="step-number">2</span>
+      <span>Generate ZIP Bundle</span>
+    </button>
+    <button
+      type="button"
+      role="tab"
+      id="tab-history"
+      class="step-tab"
+      aria-selected="false"
+      aria-controls="panel-history"
+      data-step-tab="history"
+    >
+      <span class="step-number">3</span>
+      <span>Exposure History</span>
+    </button>
+  </div>
+
+  <section
+    id="panel-prompt"
+    role="tabpanel"
+    aria-labelledby="tab-prompt"
+    class="builder-grid"
+  >
+    <div class="card">
+      <h2 class="card-title">Material settings</h2>
+      <form id="prompt-builder-form" class="stack-form" novalidate>
+        <div class="field">
+          <label for="pb-topic" class="field-label">
+            Topic <span class="required-mark" aria-hidden="true">*</span>
+          </label>
+          <input
+            id="pb-topic"
+            name="topic"
+            type="text"
+            class="text-input"
+            required
+            placeholder="e.g., Negotiating deadlines in a sprint review"
+          />
+        </div>
+
+        <div class="form-row-3">
+          <div class="field">
+            <label for="pb-target-level" class="field-label">Target level</label>
+            <select id="pb-target-level" name="target_level" class="select-input">
+              <option value="B1">B1</option>
+              <option value="B2" selected>B2</option>
+              <option value="C1">C1</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="pb-speakers-count" class="field-label">Format / speakers</label>
+            <select id="pb-speakers-count" name="speakers_count" class="select-input">
+              <option value="1">1 — Monologue</option>
+              <option value="2" selected>2 — Dialogue</option>
+              <option value="3">3 — Trio</option>
+              <option value="4">4 — Group</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="pb-turns-count" class="field-label">Turns</label>
+            <input
+              id="pb-turns-count"
+              name="turns_count"
+              type="number"
+              class="text-input"
+              min="1"
+              max="30"
+              value="8"
+            />
+          </div>
+        </div>
+
+        <p class="field-hint">
+          The AI automatically casts matching distinct voices from 4 presets:
+          <code>A</code> (male, 20–30), <code>B</code> (female, 20–30),
+          <code>C</code> (male, mature), and <code>D</code> (female, mature).
+        </p>
+
+        <div class="field">
+          <label for="pb-noticing-focus" class="field-label">
+            Noticing focus <span class="optional-tag">(optional)</span>
+          </label>
+          <input
+            id="pb-noticing-focus"
+            name="noticing_focus"
+            type="text"
+            class="text-input"
+            placeholder="e.g., Hedging expressions, weak forms, phrasal verbs"
+          />
+        </div>
+
+        <div class="field">
+          <label class="checkbox-field" for="pb-expressive-audio">
+            <input
+              id="pb-expressive-audio"
+              name="expressive_audio"
+              type="checkbox"
+              class="checkbox-input"
+              checked
+            />
+            <span class="checkbox-copy">
+              <strong>Expressive ElevenLabs Audio Tags</strong>
+              <span class="field-hint">
+                Ask the AI for inline cues (e.g., <code>[sighs]</code>, <code>[whispers]</code>) in <code>tts_text</code> for <code>eleven_v4</code> / <code>eleven_v3</code>. Automatically stripped on legacy models and always removed from PDFs.
+              </span>
+            </span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label class="checkbox-field" for="pb-use-exposure-history">
+            <input
+              id="pb-use-exposure-history"
+              name="use_exposure_history"
+              type="checkbox"
+              class="checkbox-input"
+            />
+            <span class="checkbox-copy">
+              <strong>Use exposure history (i + 1)</strong>
+              <span class="field-hint">
+                Adds instructions telling the chatbot you are attaching <code>exposure_history.md</code> exported from the Exposure History tab.
+              </span>
+            </span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label for="pb-extra-instructions" class="field-label">
+            Extra instructions <span class="optional-tag">(optional)</span>
+          </label>
+          <textarea
+            id="pb-extra-instructions"
+            name="extra_instructions"
+            class="text-area"
+            rows="4"
+            placeholder="e.g., Keep sentences short and natural for shadowing practice."
+          ></textarea>
+        </div>
+
+        <div class="form-actions">
+          <button
+            type="button"
+            id="go-to-generate-btn"
+            class="btn btn-secondary"
+          >
+            Next: Paste JSON &rarr;
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card preview-card">
+      <div class="preview-header">
+        <div>
+          <h2 class="card-title">Assembled Prompt Preview</h2>
+          <p class="field-hint">
+            Built live from <code>prompts/study_material.md</code>. Copy into Gemini, Claude, or ChatGPT.
+          </p>
+        </div>
+        <button
+          id="pb-copy-btn"
+          type="button"
+          class="btn btn-primary btn-sm"
+          data-copy-target="pb-preview"
+        >
+          Copy Prompt
+        </button>
+      </div>
+      <textarea
+        id="pb-preview"
+        class="code-textarea preview-textarea"
+        readonly
+        aria-label="Assembled study material prompt"
+      ></textarea>
+    </div>
+  </section>
+
+  <section
+    id="panel-generate"
+    role="tabpanel"
+    aria-labelledby="tab-generate"
+    class="generator-section"
+    hidden
+  >
+    <div class="card generator-card">
+      <div class="generator-header">
+        <div>
+          <h2 class="card-title">Paste AI JSON &amp; Download Bundle</h2>
+          <p class="field-hint">
+            Markdown code fences (<code>```json ... ```</code>) are stripped automatically before validation. Nothing is saved to disk.
+          </p>
+        </div>
+        <ul class="bundle-list" aria-label="Files included in the ZIP bundle">
+          <li><code>audio.mp3</code></li>
+          <li><code>01_dictation_cloze.pdf</code></li>
+          <li><code>02_full_text_slash_reading.pdf</code></li>
+          <li><code>artifacts/</code></li>
+        </ul>
+      </div>
+
+      {% if not audio_configured %}
+        <div class="notice notice-warn" role="status">
+          <strong>ELEVENLABS_API_KEY is not configured.</strong>
+          The Prompt Builder works without it, but generating <code>.zip</code> bundles requires setting <code>ELEVENLABS_API_KEY</code> (and voice IDs) in <code>.env</code>.
+        </div>
+      {% endif %}
+
+      <form id="generate-bundle-form" class="stack-form" novalidate>
+        <div class="field">
+          <label for="payload_json" class="field-label">
+            Study material JSON <span class="required-mark" aria-hidden="true">*</span>
+          </label>
+          <textarea
+            id="payload_json"
+            name="payload_json"
+            class="code-textarea json-input-textarea"
+            rows="14"
+            spellcheck="false"
+            required
+            placeholder='{"topic": "...", "target_level": "B2", "turns": [...]}'
+          ></textarea>
+        </div>
+
+        <div id="generate-feedback" class="feedback" role="alert" aria-live="polite" hidden></div>
+
+        <div class="form-actions">
+          <button type="button" id="back-to-prompt-btn" class="btn btn-secondary">
+            &larr; Back to Prompt Builder
+          </button>
+          <button type="submit" id="generate-submit-btn" class="btn btn-primary">
+            <span class="btn-spinner" id="generate-spinner" aria-hidden="true" hidden></span>
+            <span id="generate-btn-label">Generate &amp; Download Bundle (.zip)</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section
+    id="panel-history"
+    role="tabpanel"
+    aria-labelledby="tab-history"
+    class="generator-section"
+    hidden
+  >
+    <div class="card generator-card">
+      <div class="generator-header">
+        <div>
+          <h2 class="card-title">Exposure History</h2>
+          <p class="field-hint">
+            Stored locally in your browser (IndexedDB) alongside <code>artifacts/exposure.json</code> inside each downloaded <code>.zip</code>. The server remains stateless.
+          </p>
+        </div>
+        <div class="history-header-actions">
+          <input
+            type="file"
+            id="history-import-input"
+            accept=".json,application/json"
+            multiple
+            hidden
+          />
+          <button type="button" id="history-import-btn" class="btn btn-secondary btn-sm">
+            Import JSON(s)
+          </button>
+          <button type="button" id="history-export-md-btn" class="btn btn-primary btn-sm">
+            Export History (.md)
+          </button>
+        </div>
+      </div>
+
+      <div class="notice notice-info" role="note">
+        <strong>Exposure record, not mastery.</strong>
+        Items listed here reflect materials generated or presented to you—they do not assume mastery or retention. New bundles start as <code>generated</code>; mark them <code>exposed</code> after working through them.
+      </div>
+
+      <div id="history-summary" class="history-summary" aria-live="polite"></div>
+
+      <div class="history-filters">
+        <div class="field">
+          <label for="history-search" class="field-label">Search</label>
+          <input
+            id="history-search"
+            type="search"
+            class="text-input"
+            placeholder="Filter by topic, keyword, structure, or vocabulary..."
+          />
+        </div>
+        <div class="field">
+          <label for="history-status-filter" class="field-label">Status</label>
+          <select id="history-status-filter" class="select-input">
+            <option value="">All statuses</option>
+            <option value="exposed">exposed</option>
+            <option value="generated">generated</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="history-level-filter" class="field-label">Level</label>
+          <select id="history-level-filter" class="select-input">
+            <option value="">All levels</option>
+            <option value="B1">B1</option>
+            <option value="B2">B2</option>
+            <option value="C1">C1</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="history-feedback" class="feedback" role="alert" aria-live="polite" hidden></div>
+      <div id="history-list" class="history-list"></div>
+    </div>
+  </section>
+
+  <script type="application/json" id="prompt-builder-data">{{ prompt_builder_payload | tojson }}</script>
+{% endblock %}

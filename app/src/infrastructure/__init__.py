@@ -1,5 +1,6 @@
-"""Infrastructure layer: runtime configuration, logging, and storage adapters.
+"""Infrastructure layer: settings, logging, audio, PDF, and ZIP adapters.
 
-Implements ports defined by the application layer using local flat-file
-storage (`study_data/`) and environment-driven settings.
+Implements ports defined by the application layer using environment-driven
+settings, ElevenLabs TTS synthesis, pure-Python PDF generation, and in-memory
+ZIP archive packaging.
 """

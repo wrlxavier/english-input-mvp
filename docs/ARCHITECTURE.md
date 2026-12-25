@@ -1,9 +1,11 @@
 # Architecture
 
-`english-input-mvp` is a local-first, single-user FastAPI application built
-around **Clean Architecture** and **plain flat-file storage**. This document
-summarizes the layer boundaries, dependency rules, persistence layout, and the
-deliberate scope decisions behind v1.
+`english-input-mvp` is a local-first, single-user, **stateless** FastAPI tool
+built around **Clean Architecture**. Instead of storing study sessions or
+running an interactive study workspace in the browser, it focuses exclusively on
+building prompts for external AI chatbots and packaging synthesized audio,
+printable PDF worksheets, and workflow artifacts into an in-memory `.zip`
+bundle.
 
 ## Clean Architecture Layers
 
@@ -12,16 +14,16 @@ layers:
 
 | Layer | Path | Responsibility | Allowed imports |
 | --- | --- | --- | --- |
-| `domain` | `app/src/domain/` | Pure entities (`StudySession`, `DialogueTurn`, `AnkiCandidate`, `RecallNote`, `ProgressEntry`), value objects (`SessionId`), invariants, and domain errors | Python standard library only |
-| `application` | `app/src/application/` | Use cases (`ImportSessionUseCase`, `GetSessionUseCase`, `ListSessionsUseCase`, `SaveRecallNoteUseCase`, `LogProgressUseCase`, `ExportDataUseCase`) and `Protocol` ports (`SessionRepository`, `ProgressLogRepository`, `AudioStorage`, `AnkiExporter`, `SessionZipExporter`, `Clock`) | Python standard library and `domain` |
-| `infrastructure` | `app/src/infrastructure/` | Runtime settings (`Settings`), structured JSON logging with secret redaction, and flat-file adapters (`FileSystemSessionRepository`, `CsvProgressRepository`, `FileSystemAudioStorage`, `AnkiTsvExporter`, `ZipSessionExporter`, `SystemClock`) | `application`, `domain`, stdlib, configured libraries (`pydantic-settings`) |
-| `presentation` | `app/src/presentation/` | FastAPI app factory, request logging middleware, dependency wiring, HTTP routers (`health`, `/api/v1/sessions`, `/api/v1/export`, server-rendered web views), Pydantic schemas, Jinja2 templates, and vanilla CSS/JS static assets | `application`, `infrastructure`, `domain`, FastAPI/Starlette/Pydantic/Jinja2 |
+| `domain` | `app/src/domain/` | Pure entities (`StudyMaterial`, `DialogueTurn` with optional `tts_text`, `ExposureMetadata`, `ExposureRecord`), invariants, audio-tag sanitization (`strip_audio_tags`), exposure extraction/Markdown compiler (`build_exposure_record`, `compile_exposure_history_markdown`), and domain errors (`DomainError`, `InvalidStudyMaterialError`) | Python standard library only |
+| `application` | `app/src/application/` | Use case (`GenerateStudyBundleUseCase`, `BundleArtifactsInput`), `Protocol` ports (`AudioSynthesizer`, `PdfRenderer`, `BundlePackager`, `SynthesizedAudio`), and application errors (`AudioConfigurationError`, `AudioSynthesisError`) | Python standard library and `domain` |
+| `infrastructure` | `app/src/infrastructure/` | Runtime settings (`Settings`), structured JSON logging with secret redaction, `ElevenLabsAudioSynthesizer`, `FpdfStudyPdfRenderer`, and `InMemoryZipPackager` | `application`, `domain`, stdlib, configured libraries (`pydantic-settings`, `fpdf2`) |
+| `presentation` | `app/src/presentation/` | FastAPI app factory, correlation-ID request logging middleware, dependency wiring, routers (`health`, `/api/v1/materials/generate`, `GET /`), Pydantic schemas, prompt template builder, Jinja2 templates, and vanilla CSS/JS static assets | `application`, `infrastructure`, `domain`, FastAPI/Starlette/Pydantic/Jinja2 |
 
 ```mermaid
 flowchart LR
-    P["presentation<br/>(FastAPI, Jinja2, schemas)"] --> A["application<br/>(use cases, Protocol ports)"]
-    I["infrastructure<br/>(settings, logging, flat-file adapters)"] --> A
-    A --> D["domain<br/>(entities, value objects, invariants)"]
+    P["presentation<br/>(FastAPI, Jinja2, schemas)"] --> A["application<br/>(GenerateStudyBundleUseCase, ports)"]
+    I["infrastructure<br/>(ElevenLabs, fpdf2, ZIP, settings)"] --> A
+    A --> D["domain<br/>(StudyMaterial, DialogueTurn)"]
     P --> D
     P --> I
     I --> D
@@ -36,104 +38,84 @@ presentation   -> application -> domain
 infrastructure -> application -> domain
 ```
 
-- `domain` knows nothing about HTTP, FastAPI, Pydantic, filesystems, CSV, or
+- `domain` knows nothing about HTTP, FastAPI, Pydantic, PDFs, audio APIs, or
   JSON serialization.
 - `application` defines what it needs via `typing.Protocol` ports and
-  orchestrates workflows using domain objects only. It never imports concrete
-  adapters or web frameworks.
-- `infrastructure` implements those ports against local files under
-  `STUDY_DATA_DIR`.
-- `presentation` acts as the composition root (`dependencies.py`), wiring
-  concrete infrastructure adapters into use cases, validating external inputs
-  (including stripping outer Markdown code fences from pasted JSON), and
-  mapping domain errors to HTTP status codes or HTML error pages.
+  orchestrates workflows using domain objects only.
+- `infrastructure` implements those ports using ElevenLabs TTS (plus `ffmpeg`
+  for multi-turn concatenation), `fpdf2` for pure-Python A4 PDFs, and
+  `io.BytesIO` + `zipfile` for in-memory packaging.
+- `presentation` acts as the composition root (`dependencies.py`), validating
+  pasted JSON (stripping outer Markdown code fences), wiring adapters into the
+  use case, forwarding optional Prompt Builder artifacts, and mapping errors to
+  HTTP status codes (`400`, `422`, `502`, `503`).
 
 The rule is enforced automatically on every `make check` run by
-[tests/unit/test_import_boundaries.py](../tests/unit/test_import_boundaries.py),
-which parses the AST of every module under `domain/` and `application/` and
-fails if any forbidden framework, HTTP client, or outer-layer module is
-imported.
+[tests/unit/test_import_boundaries.py](../tests/unit/test_import_boundaries.py).
 
-## Request & Persistence Flow
+## Stateless Generation Flow
 
-```text
-Browser / HTTP client
-  -> FastAPI router (presentation/routers/)
-  -> Pydantic schema validation & fence stripping (presentation/parsing.py)
-  -> Use case (application/use_cases/)
-  -> Domain invariants (domain/)
-  -> Port interface (application/ports/)
-  -> Flat-file adapter (infrastructure/storage/)
-  -> Atomic write (tempfile + fsync + os.replace) under STUDY_DATA_DIR
+```mermaid
+flowchart TD
+    U["Learner (Browser)"] --> PB["1. Prompt Builder<br/>(GET / + prompts/study_material.md, 1-4 speakers, slots A-D)"]
+    PB --> LLM["External AI Chatbot<br/>(Gemini / Claude / ChatGPT)"]
+    LLM --> JSON["Pasted JSON<br/>(raw or Markdown-fenced)"]
+    JSON --> API["2. POST /api/v1/materials/generate<br/>(strip fences + Pydantic + StudyMaterial + optional prompt artifacts)"]
+    API --> UC["GenerateStudyBundleUseCase"]
+    UC --> AUD["ElevenLabsAudioSynthesizer<br/>(audio.mp3 + artifacts/audio_parts/turn_XX.mp3)"]
+    UC --> PDF["FpdfStudyPdfRenderer<br/>(01_dictation_cloze.pdf & 02_full_text_slash_reading.pdf)"]
+    AUD --> ZIP["InMemoryZipPackager<br/>(io.BytesIO)"]
+    PDF --> ZIP
+    ZIP --> DL["3. HTTP 200 application/zip<br/>(<topic-slug>.zip)"]
 ```
 
-Optional audio synthesis stays completely outside the FastAPI process in the
-standalone CLI [scripts/generate_audio.py](../scripts/generate_audio.py), which
-caches per-turn MP3 clips and concatenates them into `audio.mp3` using local
-`ffmpeg`/`ffprobe`.
+Key architectural guarantees:
 
-## Flat-File Storage Layout
+- **Zero disk persistence:** no database, no `study_data/`, no `progress.csv`,
+  and no `notes.md`. Turn MP3s created during multi-turn `ffmpeg` concatenation
+  live inside an auto-cleaned `tempfile.TemporaryDirectory` and are deleted
+  before the HTTP response is returned.
+- **Preserved workflow artifacts inside the ZIP:** each archive keeps the
+  ready-to-study deliverables at the root alongside `artifacts/material.json`,
+  `artifacts/exposure.json`, `artifacts/audio_parts/turn_XX.mp3`, and (when
+  supplied) `artifacts/prompt_options.json` and `artifacts/prompt.txt` for
+  future reuse.
+- **Browser-local exposure history (server stays stateless):** the web UI reads
+  `artifacts/exposure.json` directly from the generated `.zip` using native
+  `DecompressionStream` and stores individual records in **IndexedDB** (with
+  query/filter, `generated` <-> `exposed` status toggle, individual JSON
+  import/export, and a stateless `POST /api/v1/history/compile` endpoint that
+  returns a deduplicated `exposure_history.md` for manual *i + 1* attachment).
+- **Four fixed voice profiles:** `voice_slot_A` (male, 20–30), `voice_slot_B`
+  (female, 20–30), `voice_slot_C` (male, mature), and `voice_slot_D` (female,
+  mature), letting the external AI cast the right voices for 1–4 speakers.
+- **Safe startup without secrets:** `ELEVENLABS_API_KEY` is optional so the
+  server boots and serves the Prompt Builder even with no `.env` file. Audio
+  endpoints return an explicit `503` error if synthesis is invoked without
+  credentials or a matching voice ID.
+- **Secret redaction:** `Settings.secret_values()` feeds the structured JSON
+  logger, and `redact_secret()` scrubs the API key from all upstream error
+  messages.
+- **Pure-Python PDFs:** `fpdf2` renders A4 worksheets without Chromium, GTK, or
+  external system fonts, defensively stripping any leaked `[...]` Audio Tags
+  and sanitizing smart typography to keep printed and tablet layouts clean.
+- **Model-gated ElevenLabs Audio Tags:** `ElevenLabsAudioSynthesizer` defaults
+  to `eleven_v4` over per-turn `POST /v1/text-to-speech/{voice_id}` (preserving
+  `artifacts/audio_parts/turn_XX.mp3`, deterministic pause gaps, and fallback
+  models). A single allowlist (`AUDIO_TAG_SUPPORTED_MODELS` /
+  `model_supports_audio_tags`) preserves `[...]` cues on `eleven_v4*` and
+  `eleven_v3*`, strips them automatically on legacy models so tags are never
+  spoken aloud, drops unsupported `style`/`speed` overrides on v3/v4, and snaps
+  continuous `stability` values to discrete presets (`0.0`, `0.5`, `1.0`) on
+  `eleven_v3*`.
+- **ZIP contract:** see [docs/CONTRACT.md](CONTRACT.md) for the complete layout
+  of root deliverables and `artifacts/`.
 
-All persistent state lives as portable, human-readable UTF-8 files under
-`STUDY_DATA_DIR` (default: `./study_data/`):
+## Optional CLI Wrapper & Containerized Run
 
-```text
-study_data/
-├── progress.csv
-└── sessions/
-    └── <session_id>/
-        ├── content.json    # StudySession payload (plus server-managed has_audio, created_at)
-        ├── notes.md        # optional closed-book free recall notes
-        └── audio.<ext>     # optional uploaded/synthesized audio (.mp3, .wav, .m4a)
-```
-
-Key storage guarantees:
-
-- **Path safety:** `SessionId` restricts IDs to
-  `^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`, and `resolve_session_dir()` verifies
-  resolved paths stay inside `study_data/sessions/`.
-- **Crash-safe writes:** `atomic_write_bytes()` and `atomic_write_text()` write
-  to a sibling temporary file, flush and `os.fsync()`, then atomically swap via
-  `os.replace()`.
-- **Portable exports:** `progress.csv` downloads directly, `anki.tsv` exports
-  Anki Basic HTML flashcards (with `#separator:tab`, `#html:true`, and
-  `#notetype:Basic` directives and 2 `Front`/`Back` columns), and `bundle.zip`
-  packages a session folder (`content.json`, plus `notes.md` and `audio.<ext>`
-  when present).
-- **Seekable audio streaming:** `GET /api/v1/sessions/{session_id}/audio`
-  handles HTTP `Range` requests (`206 Partial Content`, `416 Range Not
-  Satisfiable`) without external media servers.
-
-For exact field names, validation rules, and column ordering, see
-[docs/CONTRACT.md](CONTRACT.md).
-
-## Why LLM, SRS, and Databases Were Excluded from v1
-
-These three exclusions from [docs/SCOPE.md](SCOPE.md) are intentional
-engineering trade-offs to maximize daily study throughput and long-term data
-portability:
-
-1. **No in-app LLM API integration:** Running an LLM inside the server adds API
-   key management, billing/rate-limit handling, prompt-tuning churn, and
-   vendor lock-in before the study loop itself is proven. Keeping generation
-   external via copy-paste templates in `prompts/` lets the learner use any
-   frontier chatbot immediately with zero runtime cost or coupling.
-2. **No built-in SRS / Anki scheduler:** Spaced-repetition algorithms (SM-2,
-   FSRS) and review queues are already solved problems in Anki. Exporting clean
-   tab-separated Basic HTML flashcards (`anki.tsv`) avoids rebuilding a review
-   engine and keeps flashcards inside the learner's existing deck.
-3. **No database server (flat files only):** A single-user local study tool
-   handles dozens to hundreds of sessions, not concurrent transactions. Plain
-   JSON, Markdown, and CSV files require zero migrations, zero background
-   daemons, are trivially inspectable and backup-friendly (Git, rsync, ZIP),
-   and can be pasted directly back into an external LLM to generate the next
-   `i + 1` session. Because application use cases depend only on `Protocol`
-   ports, a database adapter could be added later without touching `domain/` or
-   `application/` if real-world usage ever demands it.
-
-## Optional Containerized Execution
-
-The repository ships a minimal `Dockerfile` and `compose.yaml` running a single
-`api` service that mounts `./study_data:/app/study_data`. It is strictly
-optional — running locally with `uv` (`make install && make run`) remains the
-primary developer workflow.
+- [scripts/generate_audio.py](../scripts/generate_audio.py) is a thin CLI
+  wrapper that reuses `ElevenLabsAudioSynthesizer` directly without duplicating
+  HTTP or concatenation logic.
+- [Dockerfile](../Dockerfile) and [compose.yaml](../compose.yaml) ship a
+  stateless single-service container (no volume mounts) with `ffmpeg` installed
+  and `prompts/` bundled into the image.

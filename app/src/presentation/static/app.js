@@ -26,86 +26,6 @@
     el.innerHTML = html;
   }
 
-  function initImportForm() {
-    const form = document.getElementById("import-session-form");
-    if (!form) return;
-
-    const textarea = document.getElementById("payload_json");
-    const audioInput = document.getElementById("audio_file");
-    const feedback = document.getElementById("import-feedback");
-    const submitBtn = document.getElementById("import-submit-btn");
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      if (!textarea) return;
-
-      const rawJson = textarea.value.trim();
-      if (!rawJson) {
-        showFeedback(
-          feedback,
-          "error",
-          "Missing session JSON",
-          "Paste the JSON object before importing."
-        );
-        textarea.focus();
-        return;
-      }
-
-      const formData = new FormData();
-      formData.append("payload_json", textarea.value);
-      if (audioInput && audioInput.files && audioInput.files.length > 0) {
-        formData.append("audio_file", audioInput.files[0]);
-      }
-
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = "Importing...";
-      }
-      if (feedback) {
-        feedback.hidden = true;
-      }
-
-      try {
-        const response = await fetch("/api/v1/sessions", {
-          method: "POST",
-          body: formData,
-        });
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
-          const items = Array.isArray(data.errors)
-            ? data.errors.map((err) =>
-                err.field ? `${err.field}: ${err.message}` : err.message
-              )
-            : [];
-          showFeedback(
-            feedback,
-            "error",
-            "Import failed",
-            data.detail || "Please check the JSON payload and try again.",
-            items
-          );
-          return;
-        }
-
-        const targetUrl = `/study/${encodeURIComponent(data.session_id)}?imported=1`;
-        window.location.assign(targetUrl);
-      } catch (_err) {
-        showFeedback(
-          feedback,
-          "error",
-          "Network error",
-          "Could not reach the local server. Verify that it is running and try again."
-        );
-      } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = "Import Session";
-        }
-      }
-    });
-  }
-
   function readJsonScript(elementId) {
     const el = document.getElementById(elementId);
     if (!el) return null;
@@ -116,10 +36,6 @@
     }
   }
 
-  function readStudyData() {
-    return readJsonScript("study-session-data");
-  }
-
   function replaceAllTokens(template, replacements) {
     let output = template;
     for (const [token, value] of Object.entries(replacements)) {
@@ -128,18 +44,55 @@
     return output;
   }
 
-  function parseRecentProgressRows(csvText, maxRows = 10) {
-    const lines = csvText
-      .replace(/\r\n/g, "\n")
-      .replace(/\r/g, "\n")
-      .split("\n")
-      .filter((line) => line.trim() !== "");
-    if (lines.length <= 1) {
-      return { text: "None yet — first session.", count: 0 };
+  const VOICE_SLOT_DESCRIPTIONS = [
+    "voice_slot_A (male, young adult, aged 20-30)",
+    "voice_slot_B (female, young adult, aged 20-30)",
+    "voice_slot_C (male, mature adult, 40s-50s+)",
+    "voice_slot_D (female, mature adult, 40s-50s+)",
+  ];
+
+  function formatSpeakerSlots(speakersCount) {
+    const count = Math.min(Math.max(speakersCount, 1), 4);
+    const catalog = VOICE_SLOT_DESCRIPTIONS.join("; ");
+    if (count === 1) {
+      return (
+        "1 speaker (monologue) - choose the single best-fitting voice slot " +
+        `from: ${catalog}.`
+      );
     }
-    const header = lines[0];
-    const dataRows = lines.slice(1).slice(-maxRows);
-    return { text: [header, ...dataRows].join("\n"), count: dataRows.length };
+    return (
+      `${count} speakers - choose exactly ${count} distinct ` +
+      `voice slots matching each character's gender and age from: ${catalog}.`
+    );
+  }
+
+  function collectPromptArtifacts() {
+    const topicInput = document.getElementById("pb-topic");
+    const levelInput = document.getElementById("pb-target-level");
+    const speakersInput = document.getElementById("pb-speakers-count");
+    const turnsInput = document.getElementById("pb-turns-count");
+    const noticingInput = document.getElementById("pb-noticing-focus");
+    const expressiveInput = document.getElementById("pb-expressive-audio");
+    const historyInput = document.getElementById("pb-use-exposure-history");
+    const extraInput = document.getElementById("pb-extra-instructions");
+    const preview = document.getElementById("pb-preview");
+
+    const rawSpeakers = Number.parseInt((speakersInput && speakersInput.value) || "2", 10);
+    const rawTurns = Number.parseInt((turnsInput && turnsInput.value) || "8", 10);
+
+    return {
+      options: {
+        topic: topicInput ? topicInput.value.trim() : "",
+        target_level: (levelInput && levelInput.value) || "B2",
+        speakers_count: Math.min(Math.max(rawSpeakers || 2, 1), 4),
+        turns_count: Math.max(rawTurns || 8, 1),
+        noticing_focus: noticingInput && noticingInput.value.trim() ? noticingInput.value.trim() : null,
+        expressive_audio: expressiveInput ? Boolean(expressiveInput.checked) : true,
+        use_exposure_history: historyInput ? Boolean(historyInput.checked) : false,
+        extra_instructions: extraInput && extraInput.value.trim() ? extraInput.value.trim() : null,
+      },
+      generatedPrompt: preview ? preview.value : "",
+    };
   }
 
   async function copyTextToClipboard(text) {
@@ -163,901 +116,772 @@
     return copied;
   }
 
-  function initPromptBuilder() {
-    const data = readJsonScript("prompt-builder-data");
-    if (!data) return;
+  const EXPOSURE_DB_NAME = "english_input_exposure_history";
+  const EXPOSURE_DB_VERSION = 1;
+  const EXPOSURE_STORE_NAME = "records";
+  const EXPOSURE_ZIP_ENTRY = "artifacts/exposure.json";
 
-    const tabs = Array.from(document.querySelectorAll("[data-prompt-tab]"));
-    for (const tab of tabs) {
-      tab.addEventListener("click", () => {
-        for (const other of tabs) {
-          const isSelected = other === tab;
-          other.classList.toggle("is-active", isSelected);
-          other.setAttribute("aria-selected", isSelected ? "true" : "false");
-          const panelId = other.getAttribute("aria-controls");
-          const panel = panelId ? document.getElementById(panelId) : null;
-          if (panel) panel.hidden = !isSelected;
+  function openExposureDb() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) {
+        reject(new Error("IndexedDB is not available in this browser."));
+        return;
+      }
+      const request = window.indexedDB.open(EXPOSURE_DB_NAME, EXPOSURE_DB_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(EXPOSURE_STORE_NAME)) {
+          db.createObjectStore(EXPOSURE_STORE_NAME, { keyPath: "session_id" });
         }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () =>
+        reject(request.error || new Error("Could not open exposure history storage."));
+    });
+  }
+
+  async function saveExposureRecord(record) {
+    const db = await openExposureDb();
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(EXPOSURE_STORE_NAME, "readwrite");
+        tx.objectStore(EXPOSURE_STORE_NAME).put(record);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () =>
+          reject(tx.error || new Error("Failed to save exposure record."));
       });
+    } finally {
+      db.close();
     }
+  }
 
-    const wpTopic = document.getElementById("wp-topic");
-    const wpLevel = document.getElementById("wp-target-level");
-    const wpTurnCount = document.getElementById("wp-turn-count");
-    const wpNoticing = document.getElementById("wp-noticing-focus");
-    const wpSpeakers = document.getElementById("wp-speaker-slots");
-    const wpProgress = document.getElementById("wp-progress-csv");
-    const wpPreview = document.getElementById("wp-preview");
-    const loadProgressBtn = document.getElementById("load-progress-csv-btn");
-    const progressStatus = document.getElementById("progress-load-status");
-
-    function assembleWeeklyPrompt() {
-      if (!wpPreview || typeof data.weekly_session !== "string") return;
-      const topic =
-        (wpTopic && wpTopic.value.trim()) || "[Enter your target topic]";
-      const level = (wpLevel && wpLevel.value) || "B2";
-      const turnCount = (wpTurnCount && wpTurnCount.value.trim()) || "8";
-      const progressRows =
-        (wpProgress && wpProgress.value.trim()) || "None yet — first session.";
-      const noticingFocus = wpNoticing ? wpNoticing.value.trim() : "";
-      const speakerSlots = wpSpeakers ? wpSpeakers.value.trim() : "";
-
-      let prompt = replaceAllTokens(data.weekly_session, {
-        "{{TARGET_TOPIC}}": topic,
-        "{{TARGET_LEVEL}}": level,
-        "{{TURN_COUNT}}": turnCount,
-        "{{PROGRESS_CSV_ROWS}}": progressRows,
+  async function getAllExposureRecords() {
+    const db = await openExposureDb();
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(EXPOSURE_STORE_NAME, "readonly");
+        const req = tx.objectStore(EXPOSURE_STORE_NAME).getAll();
+        req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+        req.onerror = () =>
+          reject(req.error || new Error("Failed to load exposure history."));
       });
-
-      const extras = [];
-      if (noticingFocus) {
-        extras.push(`- requested_noticing_focus: ${noticingFocus}`);
-      }
-      if (speakerSlots) {
-        extras.push(`- speaker_slots: ${speakerSlots}`);
-      }
-      if (extras.length > 0) {
-        const marker = "### Adaptation Rules";
-        const idx = prompt.indexOf(marker);
-        const block = `${extras.join("\n")}\n\n`;
-        prompt =
-          idx !== -1
-            ? `${prompt.slice(0, idx)}${block}${prompt.slice(idx)}`
-            : `${prompt}\n\n${extras.join("\n")}`;
-      }
-
-      wpPreview.value = prompt;
+    } finally {
+      db.close();
     }
+  }
 
-    const apLevel = document.getElementById("ap-target-level");
-    const apTopic = document.getElementById("ap-context-topic");
-    const apChunks = document.getElementById("ap-target-chunks");
-    const apPreview = document.getElementById("ap-preview");
-
-    function assembleAnkiPrompt() {
-      if (!apPreview || typeof data.anki_cards !== "string") return;
-      const level = (apLevel && apLevel.value) || "B2";
-      const topic =
-        (apTopic && apTopic.value.trim()) || "Everyday professional English";
-      const chunks =
-        (apChunks && apChunks.value.trim()) || "[List your target chunks]";
-
-      apPreview.value = replaceAllTokens(data.anki_cards, {
-        "{{TARGET_LEVEL}}": level,
-        "{{CONTEXT_TOPIC}}": topic,
-        "{{TARGET_CHUNKS}}": chunks,
+  async function deleteExposureRecord(sessionId) {
+    const db = await openExposureDb();
+    try {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(EXPOSURE_STORE_NAME, "readwrite");
+        tx.objectStore(EXPOSURE_STORE_NAME).delete(sessionId);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () =>
+          reject(tx.error || new Error("Failed to delete exposure record."));
       });
+    } finally {
+      db.close();
     }
+  }
 
-    for (const el of [
-      wpTopic,
-      wpLevel,
-      wpTurnCount,
-      wpNoticing,
-      wpSpeakers,
-      wpProgress,
-    ]) {
-      if (el) {
-        el.addEventListener("input", assembleWeeklyPrompt);
-        el.addEventListener("change", assembleWeeklyPrompt);
+  async function extractExposureJsonFromZip(zipBlob) {
+    const buffer = await zipBlob.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    const view = new DataView(buffer);
+    const decoder = new TextDecoder("utf-8");
+
+    const minEocdOffset = Math.max(0, bytes.length - 65557);
+    let eocdOffset = -1;
+    for (let i = bytes.length - 22; i >= minEocdOffset; i -= 1) {
+      if (view.getUint32(i, true) === 0x06054b50) {
+        eocdOffset = i;
+        break;
       }
     }
-
-    for (const el of [apLevel, apTopic, apChunks]) {
-      if (el) {
-        el.addEventListener("input", assembleAnkiPrompt);
-        el.addEventListener("change", assembleAnkiPrompt);
-      }
+    if (eocdOffset === -1) {
+      throw new Error("ZIP end-of-central-directory header not found.");
     }
 
-    if (loadProgressBtn && wpProgress) {
-      loadProgressBtn.addEventListener("click", async () => {
-        loadProgressBtn.disabled = true;
-        if (progressStatus) progressStatus.textContent = "Loading progress.csv...";
-        try {
-          const response = await fetch("/api/v1/export/progress.csv");
-          if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-          }
-          const csvText = await response.text();
-          const parsed = parseRecentProgressRows(csvText, 10);
-          wpProgress.value = parsed.text;
-          assembleWeeklyPrompt();
-          if (progressStatus) {
-            progressStatus.textContent =
-              parsed.count > 0
-                ? `Loaded header + last ${parsed.count} row(s) from progress.csv.`
-                : "No logged rows yet — populated first-session default.";
-          }
-        } catch (_err) {
-          if (progressStatus) {
-            progressStatus.textContent =
-              "Could not load progress.csv. Verify the local server is running.";
-          }
-        } finally {
-          loadProgressBtn.disabled = false;
+    const totalEntries = view.getUint16(eocdOffset + 10, true);
+    let offset = view.getUint32(eocdOffset + 16, true);
+
+    for (let i = 0; i < totalEntries; i += 1) {
+      if (view.getUint32(offset, true) !== 0x02014b50) {
+        throw new Error("Corrupt ZIP central directory entry.");
+      }
+      const compressionMethod = view.getUint16(offset + 10, true);
+      const compressedSize = view.getUint32(offset + 20, true);
+      const fileNameLen = view.getUint16(offset + 28, true);
+      const extraLen = view.getUint16(offset + 30, true);
+      const commentLen = view.getUint16(offset + 32, true);
+      const localHeaderOffset = view.getUint32(offset + 42, true);
+      const entryName = decoder.decode(
+        bytes.subarray(offset + 46, offset + 46 + fileNameLen)
+      );
+
+      if (entryName === EXPOSURE_ZIP_ENTRY) {
+        if (view.getUint32(localHeaderOffset, true) !== 0x04034b50) {
+          throw new Error("Corrupt ZIP local file header.");
         }
-      });
-    }
+        const localNameLen = view.getUint16(localHeaderOffset + 26, true);
+        const localExtraLen = view.getUint16(localHeaderOffset + 28, true);
+        const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+        const compressedBytes = bytes.subarray(dataStart, dataStart + compressedSize);
 
-    const copyButtons = document.querySelectorAll("[data-copy-target]");
-    for (const btn of copyButtons) {
-      btn.addEventListener("click", async () => {
-        const targetId = btn.getAttribute("data-copy-target");
-        const target = targetId ? document.getElementById(targetId) : null;
-        if (!target) return;
-        const originalLabel = btn.getAttribute("data-original-label") || btn.textContent;
-        btn.setAttribute("data-original-label", originalLabel);
-        try {
-          const ok = await copyTextToClipboard(target.value);
-          btn.textContent = ok ? "Copied!" : "Copy failed";
-        } catch (_err) {
-          btn.textContent = "Copy failed";
-        }
-        window.setTimeout(() => {
-          btn.textContent = originalLabel;
-        }, 1800);
-      });
-    }
-
-    assembleWeeklyPrompt();
-    assembleAnkiPrompt();
-  }
-
-  function formatTime(seconds) {
-    if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
-    const total = Math.floor(seconds);
-    const mins = Math.floor(total / 60);
-    const secs = total % 60;
-    return `${mins}:${String(secs).padStart(2, "0")}`;
-  }
-
-  function normalizeText(value) {
-    return (value || "")
-      .toLowerCase()
-      .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")
-      .replace(/\s+/g, " ")
-      .trim();
-  }
-
-  function tokenize(text) {
-    return (text || "").trim().split(/\s+/).filter(Boolean);
-  }
-
-  function diffWords(actualText, expectedText) {
-    const actual = tokenize(actualText);
-    const expected = tokenize(expectedText);
-    const m = actual.length;
-    const n = expected.length;
-
-    const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
-    for (let i = m - 1; i >= 0; i -= 1) {
-      for (let j = n - 1; j >= 0; j -= 1) {
-        if (normalizeText(actual[i]) === normalizeText(expected[j])) {
-          dp[i][j] = dp[i + 1][j + 1] + 1;
+        let textPayload;
+        if (compressionMethod === 0) {
+          textPayload = decoder.decode(compressedBytes);
+        } else if (compressionMethod === 8) {
+          if (typeof DecompressionStream !== "function") {
+            throw new Error(
+              "Browser lacks DecompressionStream support for reading ZIP artifacts."
+            );
+          }
+          const decompressedStream = new Blob([compressedBytes])
+            .stream()
+            .pipeThrough(new DecompressionStream("deflate-raw"));
+          textPayload = await new Response(decompressedStream).text();
         } else {
-          dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+          throw new Error(`Unsupported ZIP compression method: ${compressionMethod}.`);
         }
+        return JSON.parse(textPayload);
       }
+
+      offset += 46 + fileNameLen + extraLen + commentLen;
     }
 
-    const ops = [];
-    let i = 0;
-    let j = 0;
-    while (i < m && j < n) {
-      if (normalizeText(actual[i]) === normalizeText(expected[j])) {
-        ops.push({ kind: "eq", word: expected[j] });
-        i += 1;
-        j += 1;
-      } else if (dp[i + 1][j] >= dp[i][j + 1]) {
-        ops.push({ kind: "wrong", word: actual[i] });
-        i += 1;
-      } else {
-        ops.push({ kind: "missing", word: expected[j] });
-        j += 1;
-      }
-    }
-    while (i < m) {
-      ops.push({ kind: "wrong", word: actual[i] });
-      i += 1;
-    }
-    while (j < n) {
-      ops.push({ kind: "missing", word: expected[j] });
-      j += 1;
-    }
-    return ops;
+    return null;
   }
 
-  function isEditableElement(target) {
-    if (!(target instanceof Element)) return false;
-    const tag = target.tagName;
+  function isValidExposureRecord(candidate) {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+      return false;
+    }
+    const statusOk =
+      candidate.exposure_status === "generated" ||
+      candidate.exposure_status === "exposed";
+    const formatOk =
+      candidate.format === "monologue" || candidate.format === "dialogue";
     return (
-      tag === "INPUT" ||
-      tag === "TEXTAREA" ||
-      tag === "SELECT" ||
-      Boolean(target.closest("[contenteditable='true']"))
+      typeof candidate.session_id === "string" &&
+      candidate.session_id.trim().length > 0 &&
+      typeof candidate.date === "string" &&
+      candidate.date.trim().length > 0 &&
+      typeof candidate.created_at === "string" &&
+      candidate.created_at.trim().length > 0 &&
+      typeof candidate.topic === "string" &&
+      candidate.topic.trim().length > 0 &&
+      typeof candidate.target_level === "string" &&
+      candidate.target_level.trim().length > 0 &&
+      statusOk &&
+      formatOk &&
+      Number.isInteger(candidate.speakers_count) &&
+      candidate.speakers_count >= 1 &&
+      Number.isInteger(candidate.turns_count) &&
+      candidate.turns_count >= 1
     );
   }
 
-  function initAudioPlayer() {
-    const audio = document.getElementById("session-audio");
-    if (!audio) return;
+  function triggerBlobDownload(blob, filename) {
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  }
 
-    const playBtn = document.getElementById("audio-play-btn");
-    const rewindBtn = document.getElementById("audio-rewind-btn");
-    const forwardBtn = document.getElementById("audio-forward-btn");
-    const seekInput = document.getElementById("audio-seek");
-    const currentTimeEl = document.getElementById("audio-current-time");
-    const durationEl = document.getElementById("audio-duration");
-    const speedSelect = document.getElementById("playback-speed");
-
-    function updatePlayLabel() {
-      if (!playBtn) return;
-      const isPaused = audio.paused;
-      playBtn.textContent = isPaused ? "Play" : "Pause";
-      playBtn.setAttribute("aria-label", isPaused ? "Play audio" : "Pause audio");
-    }
-
-    function togglePlayback() {
-      if (audio.paused) {
-        audio.play().catch(() => {});
-      } else {
-        audio.pause();
-      }
-    }
-
-    function seekBy(deltaSeconds) {
-      const limit = Number.isFinite(audio.duration) ? audio.duration : Infinity;
-      audio.currentTime = Math.max(0, Math.min(limit, audio.currentTime + deltaSeconds));
-    }
-
-    if (playBtn) {
-      playBtn.addEventListener("click", togglePlayback);
-    }
-    if (rewindBtn) {
-      rewindBtn.addEventListener("click", () => seekBy(-3));
-    }
-    if (forwardBtn) {
-      forwardBtn.addEventListener("click", () => seekBy(3));
-    }
-    if (speedSelect) {
-      speedSelect.addEventListener("change", () => {
-        const rate = Number(speedSelect.value);
-        if (Number.isFinite(rate) && rate > 0) {
-          audio.playbackRate = rate;
-        }
-      });
-    }
-    if (seekInput) {
-      seekInput.addEventListener("input", () => {
-        if (!Number.isFinite(audio.duration) || audio.duration <= 0) return;
-        const pct = Number(seekInput.value) / 100;
-        audio.currentTime = pct * audio.duration;
-      });
-    }
-
-    audio.addEventListener("play", updatePlayLabel);
-    audio.addEventListener("pause", updatePlayLabel);
-    audio.addEventListener("ended", updatePlayLabel);
-    audio.addEventListener("loadedmetadata", () => {
-      if (durationEl) {
-        durationEl.textContent = formatTime(audio.duration);
-      }
-    });
-    audio.addEventListener("timeupdate", () => {
-      if (currentTimeEl) {
-        currentTimeEl.textContent = formatTime(audio.currentTime);
-      }
-      if (seekInput && Number.isFinite(audio.duration) && audio.duration > 0) {
-        seekInput.value = String((audio.currentTime / audio.duration) * 100);
-      }
-    });
-
-    document.addEventListener("keydown", (event) => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      if (
-        document.querySelector("dialog[open]") ||
-        (event.target instanceof Element && event.target.closest("dialog"))
-      ) {
-        return;
-      }
-      if (isEditableElement(event.target)) return;
-
-      if (event.code === "Space" || event.key === " ") {
-        if (
-          event.target instanceof Element &&
-          event.target.closest("button, a, [role='tab']")
-        ) {
-          return;
-        }
-        event.preventDefault();
-        togglePlayback();
-      } else if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        seekBy(-3);
-      } else if (event.key === "ArrowRight") {
-        event.preventDefault();
-        seekBy(3);
-      }
-    });
+  function extractDownloadFilename(contentDisposition, fallback) {
+    if (!contentDisposition) return fallback;
+    const match = /filename="([^"]+)"/i.exec(contentDisposition);
+    if (match && match[1]) return match[1];
+    const unquoted = /filename=([^;\s]+)/i.exec(contentDisposition);
+    return unquoted && unquoted[1] ? unquoted[1] : fallback;
   }
 
   function initStepTabs() {
-    const tabs = Array.from(document.querySelectorAll(".step-tab[role='tab']"));
-    if (tabs.length === 0) return;
+    const tabs = Array.from(document.querySelectorAll("[data-step-tab]"));
+    if (tabs.length === 0) return () => {};
 
-    function activateTab(activeTab) {
+    function activateTab(tabName) {
       for (const tab of tabs) {
-        const isSelected = tab === activeTab;
+        const isSelected = tab.getAttribute("data-step-tab") === tabName;
         tab.classList.toggle("is-active", isSelected);
         tab.setAttribute("aria-selected", isSelected ? "true" : "false");
-        tab.setAttribute("tabindex", isSelected ? "0" : "-1");
-
         const panelId = tab.getAttribute("aria-controls");
         const panel = panelId ? document.getElementById(panelId) : null;
-        if (panel) {
-          panel.hidden = !isSelected;
-        }
+        if (panel) panel.hidden = !isSelected;
       }
     }
 
     for (const tab of tabs) {
-      tab.addEventListener("click", () => activateTab(tab));
+      tab.addEventListener("click", () => {
+        const name = tab.getAttribute("data-step-tab");
+        if (name) activateTab(name);
+      });
     }
+
+    const nextBtn = document.getElementById("go-to-generate-btn");
+    if (nextBtn) {
+      nextBtn.addEventListener("click", () => {
+        activateTab("generate");
+        const jsonInput = document.getElementById("payload_json");
+        if (jsonInput) jsonInput.focus();
+      });
+    }
+
+    const backBtn = document.getElementById("back-to-prompt-btn");
+    if (backBtn) {
+      backBtn.addEventListener("click", () => {
+        activateTab("prompt");
+        const topicInput = document.getElementById("pb-topic");
+        if (topicInput) topicInput.focus();
+      });
+    }
+
+    return activateTab;
   }
 
-  function buildEvaluationPrompt(studyData, evaluation) {
-    const lines = [
-      "You are an expert English coach evaluating a learner's active-study session.",
-      "Analyze the dictation cloze results (answer key + learner answers) below and generate concise, ready-to-paste entries for the **Finish & Log Session (Close the Loop)** form in `english-input-mvp`.",
-      "",
-      "### Session Metadata",
-      `- topic: ${studyData.topic || "N/A"}`,
-      `- target_level: ${studyData.target_level || "N/A"}`,
-      `- noticing_focus: ${studyData.noticing_focus || "N/A"}`,
-      `- wcf_focus: ${studyData.wcf_focus || "N/A"}`,
-      "",
-      `### Dictation Cloze Results (${evaluation.correctBlanks} / ${evaluation.totalBlanks} matched — ${evaluation.accuracyPct}%)`,
-    ];
+  function initPromptBuilder() {
+    const data = readJsonScript("prompt-builder-data");
+    if (!data || typeof data.template !== "string") return;
 
-    for (const turnResult of evaluation.turns) {
-      lines.push("");
-      lines.push(
-        `#### Turn #${turnResult.order} — ${turnResult.speaker} (${turnResult.tone_emotion})`
+    const topicInput = document.getElementById("pb-topic");
+    const levelInput = document.getElementById("pb-target-level");
+    const speakersInput = document.getElementById("pb-speakers-count");
+    const turnsInput = document.getElementById("pb-turns-count");
+    const noticingInput = document.getElementById("pb-noticing-focus");
+    const expressiveInput = document.getElementById("pb-expressive-audio");
+    const historyInput = document.getElementById("pb-use-exposure-history");
+    const extraInput = document.getElementById("pb-extra-instructions");
+    const preview = document.getElementById("pb-preview");
+    const copyBtn = document.getElementById("pb-copy-btn");
+
+    function assemblePrompt() {
+      if (!preview) return;
+      const topic =
+        (topicInput && topicInput.value.trim()) || "[Enter your target topic]";
+      const level = (levelInput && levelInput.value) || "B2";
+      const speakersCount = Math.min(
+        Math.max(
+          Number.parseInt(
+            (speakersInput && speakersInput.value) ||
+              String(data.default_speakers_count || 2),
+            10
+          ) || 2,
+          1
+        ),
+        4
       );
-      lines.push(`Exact transcript: ${turnResult.text}`);
-      if (turnResult.blanks.length === 0) {
-        lines.push("- No cloze blanks in this turn.");
-      } else {
-        for (const blank of turnResult.blanks) {
-          const shownAnswer = blank.typed === "" ? "(empty)" : `"${blank.typed}"`;
-          const statusLabel =
-            blank.status === "correct"
-              ? "CORRECT"
-              : blank.status === "empty"
-                ? "EMPTY"
-                : "INCORRECT";
-          lines.push(
-            `- Blank ${blank.index + 1}: learner=${shownAnswer} | expected="${blank.expected}" [${statusLabel}]`
-          );
-        }
-      }
+      const turnsCount = Math.max(
+        1,
+        Number.parseInt(
+          (turnsInput && turnsInput.value) ||
+            String(data.default_turns_count || 8),
+          10
+        ) || 8
+      );
+      const noticingFocus =
+        (noticingInput && noticingInput.value.trim()) ||
+        "Choose a high-value feature for this topic and level.";
+      const expressiveAudio = expressiveInput
+        ? Boolean(expressiveInput.checked)
+        : Boolean(data.default_expressive_audio !== false);
+      const audioDirection = expressiveAudio
+        ? String(data.audio_direction_enabled || "")
+        : String(data.audio_direction_disabled || "");
+      const useExposureHistory = historyInput
+        ? Boolean(historyInput.checked)
+        : Boolean(data.default_use_exposure_history);
+      const historyGuidance =
+        useExposureHistory && data.history_guidance_enabled
+          ? `${String(data.history_guidance_enabled)}\n\n`
+          : "";
+      const extraInstructions =
+        (extraInput && extraInput.value.trim()) || "None.";
+
+      preview.value = replaceAllTokens(data.template, {
+        "{{TARGET_TOPIC}}": topic,
+        "{{TARGET_LEVEL}}": level,
+        "{{SPEAKER_COUNT}}": String(speakersCount),
+        "{{TURN_COUNT}}": String(turnsCount),
+        "{{NOTICING_FOCUS}}": noticingFocus,
+        "{{SPEAKER_SLOTS}}": formatSpeakerSlots(speakersCount),
+        "{{AUDIO_DIRECTION}}": audioDirection,
+        "{{HISTORY_GUIDANCE}}": historyGuidance,
+        "{{EXTRA_INSTRUCTIONS}}": extraInstructions,
+      });
     }
 
-    const recallEl = document.getElementById("recall-textarea");
-    const recallText = recallEl ? recallEl.value.trim() : "";
-    if (recallText) {
-      lines.push("");
-      lines.push("### Learner Free Recall Note (notes.md)");
-      lines.push(recallText);
+    for (const control of [
+      topicInput,
+      levelInput,
+      speakersInput,
+      turnsInput,
+      noticingInput,
+      expressiveInput,
+      historyInput,
+      extraInput,
+    ]) {
+      if (!control) continue;
+      control.addEventListener("input", assemblePrompt);
+      control.addEventListener("change", assemblePrompt);
     }
 
-    lines.push("");
-    lines.push("### Task");
-    lines.push(
-      "Return ONLY the suggested values for each field below so the learner can copy and paste them directly into the **Finish & Log Session** form (keep each field concise, plain text, no Markdown fences):"
-    );
-    lines.push(
-      "- **Shadowing %**: Suggested baseline number (0–100) based on diagnostic score, plus a brief note reminding the learner to adjust after Step 5 if needed."
-    );
-    lines.push(
-      "- **Structures seen**: Comma-separated key collocations, phrasal verbs, discourse markers, or grammar patterns from the session/blanks."
-    );
-    lines.push(
-      "- **Listening gaps**: Specific connected-speech features, weak forms, linking, or missed chunks inferred from the INCORRECT/EMPTY blanks."
-    );
-    lines.push(
-      "- **Recurring speaking errors**: Likely pronunciation, rhythm, stress, or connected-speech trouble spots to watch for based on the missed chunks (mark clearly as predicted/to confirm if no audio recording was evaluated)."
-    );
-    lines.push(
-      "- **Recurring writing errors**: Spelling, grammar, article, preposition, or word-choice issues observed in the learner's typed answers (and free recall note, if included)."
-    );
-    lines.push(
-      "- **Session notes**: 1–2 concise, actionable takeaways to guide the next session (mentioning what to re-expose next time)."
-    );
-
-    return lines.join("\n");
-  }
-
-  function initClozeWorkspace(studyData) {
-    if (!studyData || !Array.isArray(studyData.turns)) return;
-    const checkBtn = document.getElementById("cloze-check-btn");
-    const resetBtn = document.getElementById("cloze-reset-btn");
-    const copyEvalBtn = document.getElementById("cloze-copy-eval-btn");
-    const summaryEl = document.getElementById("cloze-summary");
-    if (!checkBtn || !resetBtn) return;
-
-    const clozePattern = /\{\{c\d+::(.*?)(?:::(.*?))?\}\}/gs;
-    let lastEvaluation = null;
-
-    function checkAnswers() {
-      let totalBlanks = 0;
-      let correctBlanks = 0;
-      const turnEvaluations = [];
-
-      for (const turn of studyData.turns) {
-        const inputs = Array.from(
-          document.querySelectorAll(
-            `.cloze-input[data-turn-order="${turn.order}"]`
-          )
-        );
-        const userValues = [];
-        const blankEvaluations = [];
-
-        inputs.forEach((input, idx) => {
-          const expected = (turn.answers && turn.answers[idx]) || "";
-          const typed = input.value.trim();
-          const isCorrect =
-            normalizeText(typed) !== "" &&
-            normalizeText(typed) === normalizeText(expected);
-
-          input.classList.toggle("is-correct", isCorrect);
-          input.classList.toggle("is-incorrect", !isCorrect);
-          totalBlanks += 1;
-          if (isCorrect) correctBlanks += 1;
-          userValues.push(typed);
-          blankEvaluations.push({
-            index: idx,
-            typed,
-            expected,
-            status: isCorrect ? "correct" : typed === "" ? "empty" : "incorrect",
-          });
-        });
-
-        turnEvaluations.push({
-          order: turn.order,
-          speaker: turn.speaker,
-          tone_emotion: turn.tone_emotion,
-          text: turn.text || "",
-          blanks: blankEvaluations,
-        });
-
-        let blankIdx = 0;
-        const reconstructed = (turn.cloze_text || "").replace(
-          clozePattern,
-          () => {
-            const val = userValues[blankIdx] || "";
-            blankIdx += 1;
-            return val || "[blank]";
-          }
-        );
-
-        const diffEl = document.getElementById(`cloze-diff-${turn.order}`);
-        if (diffEl) {
-          const ops = diffWords(reconstructed, turn.text || "");
-          const diffHtml = ops
-            .map((op) => {
-              const cls =
-                op.kind === "eq"
-                  ? "diff-eq"
-                  : op.kind === "missing"
-                    ? "diff-missing"
-                    : "diff-wrong";
-              return `<span class="${cls}">${escapeHtml(op.word)}</span>`;
-            })
-            .join(" ");
-
-          diffEl.hidden = false;
-          diffEl.innerHTML =
-            '<p class="diff-label">Word-level diff</p>' +
-            `<p class="diff-line">${diffHtml}</p>` +
-            `<p class="diff-exact"><strong>Exact:</strong> ${escapeHtml(turn.text || "")}</p>`;
-        }
-      }
-
-      const accuracyPct =
-        totalBlanks > 0 ? Math.round((correctBlanks / totalBlanks) * 100) : 100;
-      lastEvaluation = {
-        totalBlanks,
-        correctBlanks,
-        accuracyPct,
-        turns: turnEvaluations,
-      };
-      if (copyEvalBtn) {
-        copyEvalBtn.hidden = false;
-      }
-
-      if (summaryEl) {
-        const kind =
-          totalBlanks > 0 && correctBlanks === totalBlanks
-            ? "success"
-            : "error";
-        const detail =
-          totalBlanks > 0
-            ? `${correctBlanks} / ${totalBlanks} blanks matched. Green words are missing or expected; red struck words differ from the transcript.`
-            : "Exact transcript revealed below for comparison.";
-        showFeedback(
-          summaryEl,
-          totalBlanks > 0 ? kind : "success",
-          totalBlanks > 0 ? "Answers checked" : "Transcript revealed",
-          detail
-        );
-      }
-    }
-
-    function resetAnswers() {
-      const inputs = document.querySelectorAll(".cloze-input");
-      for (const input of inputs) {
-        input.value = "";
-        input.classList.remove("is-correct", "is-incorrect");
-      }
-      const diffs = document.querySelectorAll(".cloze-diff");
-      for (const diff of diffs) {
-        diff.hidden = true;
-        diff.innerHTML = "";
-      }
-      if (summaryEl) {
-        summaryEl.hidden = true;
-        summaryEl.innerHTML = "";
-      }
-      lastEvaluation = null;
-      if (copyEvalBtn) {
-        copyEvalBtn.hidden = true;
-      }
-    }
-
-    checkBtn.addEventListener("click", checkAnswers);
-    resetBtn.addEventListener("click", resetAnswers);
-    if (copyEvalBtn) {
-      copyEvalBtn.addEventListener("click", async () => {
-        if (!lastEvaluation) return;
-        const originalLabel =
-          copyEvalBtn.getAttribute("data-original-label") || copyEvalBtn.textContent;
-        copyEvalBtn.setAttribute("data-original-label", originalLabel);
-        const promptText = buildEvaluationPrompt(studyData, lastEvaluation);
+    if (copyBtn && preview) {
+      copyBtn.addEventListener("click", async () => {
+        const defaultLabel = "Copy Prompt";
         try {
-          const ok = await copyTextToClipboard(promptText);
-          copyEvalBtn.textContent = ok ? "Copied!" : "Copy failed";
+          await copyTextToClipboard(preview.value);
+          copyBtn.textContent = "Copied!";
         } catch (_err) {
-          copyEvalBtn.textContent = "Copy failed";
+          copyBtn.textContent = "Copy failed";
         }
         window.setTimeout(() => {
-          copyEvalBtn.textContent = originalLabel;
+          copyBtn.textContent = defaultLabel;
         }, 1800);
       });
     }
+
+    assemblePrompt();
   }
 
-  function initWorkspaceModes() {
-    const modeTabs = Array.from(
-      document.querySelectorAll(".mode-tab[role='tab']")
-    );
-    if (modeTabs.length === 0) return;
-
-    function switchMode(targetId) {
-      for (const tab of modeTabs) {
-        const isSelected = tab.getAttribute("data-mode-target") === targetId;
-        tab.classList.toggle("is-active", isSelected);
-        tab.setAttribute("aria-selected", isSelected ? "true" : "false");
-
-        const panelId = tab.getAttribute("aria-controls");
-        const panel = panelId ? document.getElementById(panelId) : null;
-        if (panel) {
-          panel.hidden = !isSelected;
-        }
-      }
-    }
-
-    for (const tab of modeTabs) {
-      tab.addEventListener("click", () => {
-        const targetId = tab.getAttribute("data-mode-target");
-        if (targetId) switchMode(targetId);
-      });
-    }
-
-    const switchButtons = document.querySelectorAll("[data-switch-mode]");
-    for (const btn of switchButtons) {
-      btn.addEventListener("click", () => {
-        const targetId = btn.getAttribute("data-switch-mode");
-        if (targetId) {
-          switchMode(targetId);
-          const targetEl = document.getElementById(targetId);
-          if (targetEl) {
-            targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
-          }
-        }
-      });
-    }
-  }
-
-  function initFreeRecall(studyData) {
-    if (!studyData || !studyData.session_id) return;
-
-    const layout = document.getElementById("recall-layout");
-    const startBtn = document.getElementById("recall-start-btn");
-    const saveBtn = document.getElementById("recall-save-btn");
-    const editBtn = document.getElementById("recall-edit-btn");
-    const originalWrap = document.querySelector(".recall-original-wrap");
-    const originalList = document.getElementById("recall-original-list");
-    const overlay = document.getElementById("recall-hidden-overlay");
-    const editorPane = document.getElementById("recall-editor-pane");
-    const textarea = document.getElementById("recall-textarea");
-    const feedback = document.getElementById("recall-feedback");
-
-    if (!layout || !startBtn || !saveBtn || !editBtn || !editorPane || !textarea) {
-      return;
-    }
-
-    function setRecallMode(mode) {
-      layout.setAttribute("data-recall-mode", mode);
-
-      const isRecall = mode === "recall";
-      const isCompare = mode === "compare";
-
-      if (originalWrap) {
-        originalWrap.classList.toggle("is-blurred", isRecall);
-      }
-      if (originalList) {
-        originalList.setAttribute("aria-hidden", isRecall ? "true" : "false");
-      }
-      if (overlay) {
-        overlay.hidden = !isRecall;
-      }
-
-      editorPane.hidden = mode === "reading";
-      startBtn.hidden = isRecall || isCompare;
-      saveBtn.hidden = !isRecall;
-      editBtn.hidden = !isCompare;
-    }
-
-    startBtn.addEventListener("click", () => {
-      setRecallMode("recall");
-      if (feedback) feedback.hidden = true;
-      textarea.focus();
-    });
-
-    editBtn.addEventListener("click", () => {
-      setRecallMode("recall");
-      textarea.focus();
-    });
-
-    saveBtn.addEventListener("click", async () => {
-      saveBtn.disabled = true;
-      saveBtn.textContent = "Saving...";
-      if (feedback) feedback.hidden = true;
-
-      try {
-        const endpoint = `/api/v1/sessions/${encodeURIComponent(studyData.session_id)}/recall`;
-        const response = await fetch(endpoint, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content: textarea.value }),
-        });
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
-          showFeedback(
-            feedback,
-            "error",
-            "Could not save recall note",
-            data.detail || "Please try again."
-          );
-          return;
-        }
-
-        setRecallMode("compare");
-        showFeedback(
-          feedback,
-          "success",
-          "Recall note saved to notes.md",
-          "Compare your recall alongside the original text below."
-        );
-      } catch (_err) {
-        showFeedback(
-          feedback,
-          "error",
-          "Network error",
-          "Could not reach the local server while saving notes.md."
-        );
-      } finally {
-        saveBtn.disabled = false;
-        saveBtn.textContent = "Save & Compare";
-      }
-    });
-  }
-
-  function initProgressLogForm(studyData) {
-    if (!studyData || !studyData.session_id) return;
-    const form = document.getElementById("progress-log-form");
+  function initBundleGenerator(onRecordSaved) {
+    const form = document.getElementById("generate-bundle-form");
     if (!form) return;
 
-    const scoreInput = document.getElementById("log-shadowing-pct");
-    const submitBtn = document.getElementById("log-submit-btn");
-    const feedback = document.getElementById("log-feedback");
+    const textarea = document.getElementById("payload_json");
+    const feedback = document.getElementById("generate-feedback");
+    const submitBtn = document.getElementById("generate-submit-btn");
+    const btnLabel = document.getElementById("generate-btn-label");
+    const spinner = document.getElementById("generate-spinner");
+
+    function setLoading(isLoading) {
+      if (submitBtn) submitBtn.disabled = isLoading;
+      if (spinner) spinner.hidden = !isLoading;
+      if (btnLabel) {
+        btnLabel.textContent = isLoading
+          ? "Generating audio & PDFs..."
+          : "Generate & Download Bundle (.zip)";
+      }
+    }
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      if (!scoreInput) return;
+      if (!textarea) return;
 
-      const rawScore = scoreInput.value.trim();
-      const score = Number(rawScore);
-      if (rawScore === "" || !Number.isFinite(score) || score < 0 || score > 100) {
+      const rawJson = textarea.value.trim();
+      if (!rawJson) {
         showFeedback(
           feedback,
           "error",
-          "Invalid shadowing percentage",
-          "Enter a number between 0 and 100."
+          "Missing study material JSON",
+          "Paste the JSON returned by your AI chatbot before generating the bundle."
         );
-        scoreInput.focus();
+        textarea.focus();
         return;
       }
 
-      const payload = {
-        shadowing_pct: score,
-        structures_seen: form.structures_seen ? form.structures_seen.value.trim() : "",
-        listening_gaps: form.listening_gaps ? form.listening_gaps.value.trim() : "",
-        speaking_errors: form.speaking_errors ? form.speaking_errors.value.trim() : "",
-        writing_errors: form.writing_errors ? form.writing_errors.value.trim() : "",
-        notes: form.notes ? form.notes.value.trim() : "",
-      };
-
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = "Saving...";
+      const formData = new FormData();
+      formData.append("payload_json", textarea.value);
+      const promptArtifacts = collectPromptArtifacts();
+      formData.append(
+        "prompt_options_json",
+        JSON.stringify(promptArtifacts.options)
+      );
+      if (promptArtifacts.generatedPrompt.trim()) {
+        formData.append("generated_prompt", promptArtifacts.generatedPrompt);
       }
+
+      setLoading(true);
       if (feedback) feedback.hidden = true;
 
       try {
-        const endpoint = `/api/v1/sessions/${encodeURIComponent(studyData.session_id)}/log`;
-        const response = await fetch(endpoint, {
+        const response = await fetch("/api/v1/materials/generate", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: formData,
         });
-        const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          const items = Array.isArray(data.errors)
+            ? data.errors.map((err) =>
+                err.field ? `${err.field}: ${err.message}` : err.message
+              )
+            : [];
           showFeedback(
             feedback,
             "error",
-            "Could not log progress",
-            data.detail || "Check the form fields and try again."
+            "Bundle generation failed",
+            data.detail || "Check the JSON payload and .env configuration, then try again.",
+            items
           );
           return;
         }
 
-        if (feedback) {
-          feedback.hidden = false;
-          feedback.className = "feedback feedback-success";
-          feedback.innerHTML =
-            '<p class="feedback-title">Session logged to progress.csv</p>' +
-            `<p class="feedback-detail">${escapeHtml(data.date || "")} · Shadowing: ${escapeHtml(String(data.shadowing_pct))}% · <a href="/api/v1/export/progress.csv">Download progress.csv</a></p>`;
+        const blob = await response.blob();
+        const filename = extractDownloadFilename(
+          response.headers.get("Content-Disposition"),
+          "study-material.zip"
+        );
+        triggerBlobDownload(blob, filename);
+
+        let historyNote = "";
+        try {
+          const exposureRecord = await extractExposureJsonFromZip(blob);
+          if (exposureRecord && isValidExposureRecord(exposureRecord)) {
+            await saveExposureRecord(exposureRecord);
+            if (typeof onRecordSaved === "function") {
+              await onRecordSaved();
+            }
+            historyNote = " Exposure record saved locally in Exposure History.";
+          }
+        } catch (_historyErr) {
+          historyNote =
+            " Note: could not auto-save to browser storage; you can import artifacts/exposure.json from the ZIP in the Exposure History tab.";
         }
-        form.reset();
+
+        showFeedback(
+          feedback,
+          "success",
+          "Bundle ready",
+          `Downloaded ${filename} with audio.mp3, 01_dictation_cloze.pdf, 02_full_text_slash_reading.pdf, and preserved workflow assets under artifacts/.${historyNote}`
+        );
       } catch (_err) {
         showFeedback(
           feedback,
           "error",
           "Network error",
-          "Could not reach the local server while saving progress.csv."
+          "Could not reach the local server. Verify that it is running and try again."
         );
       } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = "Save Progress Log";
+        setLoading(false);
+      }
+    });
+  }
+
+  async function initExposureHistory() {
+    const summaryEl = document.getElementById("history-summary");
+    const listEl = document.getElementById("history-list");
+    const feedbackEl = document.getElementById("history-feedback");
+    const searchInput = document.getElementById("history-search");
+    const statusFilter = document.getElementById("history-status-filter");
+    const levelFilter = document.getElementById("history-level-filter");
+    const importBtn = document.getElementById("history-import-btn");
+    const importInput = document.getElementById("history-import-input");
+    const exportMdBtn = document.getElementById("history-export-md-btn");
+
+    if (!summaryEl || !listEl) return async () => {};
+
+    let allRecords = [];
+
+    function sortRecords(records) {
+      return [...records].sort((a, b) => {
+        const keyA = `${a.date || ""}|${a.created_at || ""}|${a.session_id || ""}`;
+        const keyB = `${b.date || ""}|${b.created_at || ""}|${b.session_id || ""}`;
+        return keyB.localeCompare(keyA);
+      });
+    }
+
+    function countUnique(records, fieldName) {
+      const seen = new Set();
+      for (const rec of records) {
+        const items = Array.isArray(rec[fieldName]) ? rec[fieldName] : [];
+        for (const item of items) {
+          if (typeof item === "string" && item.trim()) {
+            seen.add(item.trim().toLowerCase());
+          }
+        }
+      }
+      return seen.size;
+    }
+
+    function recordMatchesFilters(rec) {
+      const query = searchInput ? searchInput.value.trim().toLowerCase() : "";
+      const wantedStatus = statusFilter ? statusFilter.value : "";
+      const wantedLevel = levelFilter ? levelFilter.value : "";
+
+      if (wantedStatus && rec.exposure_status !== wantedStatus) return false;
+      if (wantedLevel && String(rec.target_level).toUpperCase() !== wantedLevel) {
+        return false;
+      }
+      if (!query) return true;
+
+      const haystack = [
+        rec.topic,
+        rec.noticing_focus,
+        rec.pedagogical_notes,
+        ...(Array.isArray(rec.keywords) ? rec.keywords : []),
+        ...(Array.isArray(rec.tags) ? rec.tags : []),
+        ...(Array.isArray(rec.structures) ? rec.structures : []),
+        ...(Array.isArray(rec.vocabulary) ? rec.vocabulary : []),
+      ]
+        .filter((part) => typeof part === "string" && part.length > 0)
+        .join(" ")
+        .toLowerCase();
+
+      return haystack.includes(query);
+    }
+
+    function renderSummary(records) {
+      const exposed = records.filter((r) => r.exposure_status === "exposed").length;
+      const generated = records.filter((r) => r.exposure_status === "generated").length;
+      const structures = countUnique(records, "structures");
+      const vocab = countUnique(records, "vocabulary");
+
+      summaryEl.innerHTML = [
+        `<span class="stat-pill"><strong>${records.length}</strong> total</span>`,
+        `<span class="stat-pill"><strong>${exposed}</strong> exposed</span>`,
+        `<span class="stat-pill"><strong>${generated}</strong> generated</span>`,
+        `<span class="stat-pill"><strong>${structures}</strong> structures</span>`,
+        `<span class="stat-pill"><strong>${vocab}</strong> vocabulary</span>`,
+      ].join("");
+
+      if (exportMdBtn) {
+        exportMdBtn.disabled = records.length === 0;
+        exportMdBtn.textContent =
+          records.length > 0
+            ? `Export History (.md) · ${records.length}`
+            : "Export History (.md)";
+      }
+    }
+
+    function formatListRow(label, items) {
+      if (!Array.isArray(items) || items.length === 0) return "";
+      const joined = items.map((item) => escapeHtml(String(item))).join(", ");
+      return `<p class="history-detail-row"><span class="history-detail-label">${escapeHtml(label)}:</span> ${joined}</p>`;
+    }
+
+    function renderList() {
+      renderSummary(allRecords);
+      const filtered = sortRecords(allRecords.filter(recordMatchesFilters));
+
+      if (allRecords.length === 0) {
+        listEl.innerHTML =
+          '<p class="empty-state field-hint">No exposure records saved yet. Generate a ZIP bundle in Step 2 or import existing <code>exposure.json</code> files.</p>';
+        return;
+      }
+      if (filtered.length === 0) {
+        listEl.innerHTML =
+          '<p class="empty-state field-hint">No records match the current search or filters.</p>';
+        return;
+      }
+
+      listEl.innerHTML = filtered
+        .map((rec) => {
+          const isExposed = rec.exposure_status === "exposed";
+          const statusClass = isExposed
+            ? "history-status-exposed"
+            : "history-status-generated";
+          const nextStatusLabel = isExposed ? "Mark as generated" : "Mark as exposed";
+          const shortId = escapeHtml(String(rec.session_id).slice(0, 8));
+          const notesRow = rec.pedagogical_notes
+            ? `<p class="history-detail-row"><span class="history-detail-label">Notes:</span> ${escapeHtml(String(rec.pedagogical_notes))}</p>`
+            : "";
+
+          return `
+            <article class="history-card" data-session-id="${escapeHtml(String(rec.session_id))}">
+              <div class="history-card-header">
+                <div>
+                  <h3 class="history-card-title">${escapeHtml(String(rec.topic))}</h3>
+                  <p class="history-card-meta">${escapeHtml(String(rec.date))} &middot; ${escapeHtml(String(rec.target_level))} &middot; ${escapeHtml(String(rec.format))} (${Number(rec.turns_count)} turns) &middot; <code>${shortId}</code></p>
+                </div>
+                <div class="history-badges">
+                  <span class="history-status ${statusClass}">${escapeHtml(String(rec.exposure_status))}</span>
+                </div>
+              </div>
+              ${formatListRow("Keywords", rec.keywords)}
+              ${formatListRow("Tags", rec.tags)}
+              ${formatListRow("Structures", rec.structures)}
+              ${formatListRow("Vocabulary", rec.vocabulary)}
+              ${notesRow}
+              <div class="history-card-actions">
+                <button type="button" class="btn btn-secondary btn-sm" data-history-action="toggle-status" data-session-id="${escapeHtml(String(rec.session_id))}">${nextStatusLabel}</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-history-action="export-json" data-session-id="${escapeHtml(String(rec.session_id))}">Export JSON</button>
+                <button type="button" class="btn btn-danger btn-sm" data-history-action="delete" data-session-id="${escapeHtml(String(rec.session_id))}">Delete</button>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+    }
+
+    async function refresh() {
+      try {
+        allRecords = await getAllExposureRecords();
+        renderList();
+      } catch (err) {
+        allRecords = [];
+        renderList();
+        showFeedback(
+          feedbackEl,
+          "error",
+          "Browser storage unavailable",
+          err instanceof Error
+            ? err.message
+            : "Could not read exposure history from IndexedDB."
+        );
+      }
+    }
+
+    for (const control of [searchInput, statusFilter, levelFilter]) {
+      if (!control) continue;
+      control.addEventListener("input", renderList);
+      control.addEventListener("change", renderList);
+    }
+
+    listEl.addEventListener("click", async (event) => {
+      const btn = event.target.closest("[data-history-action]");
+      if (!btn) return;
+      const action = btn.getAttribute("data-history-action");
+      const sessionId = btn.getAttribute("data-session-id");
+      const record = allRecords.find((r) => r.session_id === sessionId);
+      if (!record) return;
+
+      if (action === "toggle-status") {
+        const nextStatus =
+          record.exposure_status === "exposed" ? "generated" : "exposed";
+        const updated = { ...record, exposure_status: nextStatus };
+        try {
+          await saveExposureRecord(updated);
+          if (feedbackEl) feedbackEl.hidden = true;
+          await refresh();
+        } catch (err) {
+          showFeedback(
+            feedbackEl,
+            "error",
+            "Could not update status",
+            err instanceof Error ? err.message : "Failed to update record."
+          );
+        }
+      } else if (action === "export-json") {
+        const shortId = String(record.session_id).slice(0, 8);
+        const filename = `${record.date}_${shortId}.json`;
+        const blob = new Blob([`${JSON.stringify(record, null, 2)}\n`], {
+          type: "application/json",
+        });
+        triggerBlobDownload(blob, filename);
+      } else if (action === "delete") {
+        try {
+          await deleteExposureRecord(record.session_id);
+          if (feedbackEl) feedbackEl.hidden = true;
+          await refresh();
+        } catch (err) {
+          showFeedback(
+            feedbackEl,
+            "error",
+            "Could not delete record",
+            err instanceof Error ? err.message : "Failed to delete record."
+          );
         }
       }
     });
-  }
 
-  function initStudyGuide() {
-    const dialog = document.getElementById("study-guide-dialog");
-    if (!dialog) return;
+    if (importBtn && importInput) {
+      importBtn.addEventListener("click", () => importInput.click());
+      importInput.addEventListener("change", async () => {
+        const files = Array.from(importInput.files || []);
+        if (files.length === 0) return;
 
-    const closeBtn = document.getElementById("study-guide-close-btn");
-    const triggers = document.querySelectorAll("[data-help-topic]");
-    const jumpButtons = document.querySelectorAll("[data-guide-jump]");
-    const sections = Array.from(dialog.querySelectorAll("[data-guide-section]"));
+        let importedCount = 0;
+        let skippedCount = 0;
 
-    function focusSection(topic) {
-      let targetSection = null;
-      for (const section of sections) {
-        const isMatch = section.getAttribute("data-guide-section") === topic;
-        section.classList.toggle("is-highlighted", isMatch);
-        if (isMatch) targetSection = section;
-      }
-      for (const btn of jumpButtons) {
-        const isMatch = btn.getAttribute("data-guide-jump") === topic;
-        btn.classList.toggle("is-active", isMatch);
-      }
-      if (targetSection) {
-        targetSection.scrollIntoView({ block: "start", behavior: "auto" });
-      }
-    }
+        for (const file of files) {
+          try {
+            const parsed = JSON.parse(await file.text());
+            const items = Array.isArray(parsed) ? parsed : [parsed];
+            for (const item of items) {
+              if (isValidExposureRecord(item)) {
+                await saveExposureRecord(item);
+                importedCount += 1;
+              } else {
+                skippedCount += 1;
+              }
+            }
+          } catch (_err) {
+            skippedCount += 1;
+          }
+        }
 
-    function openGuide(topic) {
-      const resolvedTopic = topic || "overview";
-      if (!dialog.open && typeof dialog.showModal === "function") {
-        dialog.showModal();
-      } else {
-        dialog.setAttribute("open", "");
-      }
-      focusSection(resolvedTopic);
-    }
+        importInput.value = "";
+        await refresh();
 
-    function closeGuide() {
-      if (dialog.open && typeof dialog.close === "function") {
-        dialog.close();
-      } else {
-        dialog.removeAttribute("open");
-      }
-    }
-
-    for (const trigger of triggers) {
-      trigger.addEventListener("click", () => {
-        openGuide(trigger.getAttribute("data-help-topic"));
+        if (importedCount > 0) {
+          showFeedback(
+            feedbackEl,
+            "success",
+            "Import complete",
+            `Imported ${importedCount} exposure record(s)${skippedCount > 0 ? ` (${skippedCount} skipped as invalid)` : ""}.`
+          );
+        } else {
+          showFeedback(
+            feedbackEl,
+            "error",
+            "No valid records imported",
+            "Select one or more valid exposure.json files exported from bundles or this tab."
+          );
+        }
       });
     }
 
-    for (const btn of jumpButtons) {
-      btn.addEventListener("click", () => {
-        focusSection(btn.getAttribute("data-guide-jump"));
+    if (exportMdBtn) {
+      exportMdBtn.addEventListener("click", async () => {
+        if (allRecords.length === 0) return;
+        exportMdBtn.disabled = true;
+        if (feedbackEl) feedbackEl.hidden = true;
+
+        try {
+          const response = await fetch("/api/v1/history/compile", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ records: allRecords }),
+          });
+          if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            showFeedback(
+              feedbackEl,
+              "error",
+              "Markdown export failed",
+              data.detail || "Could not compile stored exposure records."
+            );
+            return;
+          }
+          const blob = await response.blob();
+          const filename = extractDownloadFilename(
+            response.headers.get("Content-Disposition"),
+            "exposure_history.md"
+          );
+          triggerBlobDownload(blob, filename);
+          showFeedback(
+            feedbackEl,
+            "success",
+            "History exported",
+            `Downloaded ${filename} compiled from ${allRecords.length} exposure record(s). Attach it manually when using the i + 1 history checkbox in Step 1.`
+          );
+        } catch (_err) {
+          showFeedback(
+            feedbackEl,
+            "error",
+            "Network error",
+            "Could not reach the local server to compile exposure_history.md."
+          );
+        } finally {
+          exportMdBtn.disabled = allRecords.length === 0;
+        }
       });
     }
 
-    if (closeBtn) {
-      closeBtn.addEventListener("click", closeGuide);
-    }
-
-    dialog.addEventListener("click", (event) => {
-      if (event.target === dialog) {
-        closeGuide();
-      }
-    });
+    await refresh();
+    return refresh;
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    initImportForm();
+  document.addEventListener("DOMContentLoaded", async () => {
+    initStepTabs();
     initPromptBuilder();
-    initStudyGuide();
-    const studyData = readStudyData();
-    if (studyData) {
-      initWorkspaceModes();
-      initAudioPlayer();
-      initStepTabs();
-      initClozeWorkspace(studyData);
-      initFreeRecall(studyData);
-      initProgressLogForm(studyData);
-    }
+    const refreshHistory = await initExposureHistory();
+    initBundleGenerator(refreshHistory);
   });
 })();

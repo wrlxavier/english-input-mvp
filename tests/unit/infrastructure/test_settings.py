@@ -2,7 +2,13 @@ from pathlib import Path
 
 import pytest
 
-from infrastructure.config.settings import Settings, get_settings
+from infrastructure.config.settings import (
+    DEFAULT_ELEVENLABS_MODEL_ID,
+    DEFAULT_ELEVENLABS_OUTPUT_FORMAT,
+    DEFAULT_ELEVENLABS_PAUSE_SEC,
+    Settings,
+    get_settings,
+)
 
 pytestmark = pytest.mark.unit
 
@@ -30,10 +36,10 @@ def _settings_env_keys() -> set[str]:
     return keys
 
 
-def test_settings_defaults_are_safe_for_local_first_execution(
+def test_settings_defaults_allow_stateless_boot_without_api_key(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for key in ("APP_ENV", "LOG_LEVEL", "STUDY_DATA_DIR", "ELEVENLABS_API_KEY"):
+    for key in _settings_env_keys():
         monkeypatch.delenv(key, raising=False)
 
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
@@ -41,40 +47,87 @@ def test_settings_defaults_are_safe_for_local_first_execution(
     assert settings.app_env == "development"
     assert settings.is_development is True
     assert settings.log_level == "INFO"
-    assert settings.study_data_dir == Path("./study_data")
     assert settings.elevenlabs_api_key is None
+    assert settings.is_audio_configured is False
+    assert settings.elevenlabs_voice_slot_a is None
+    assert settings.elevenlabs_voice_slot_b is None
+    assert settings.elevenlabs_voice_slot_c is None
+    assert settings.elevenlabs_voice_slot_d is None
+    assert settings.elevenlabs_default_voice_id is None
+    assert settings.elevenlabs_model_id == DEFAULT_ELEVENLABS_MODEL_ID
+    assert DEFAULT_ELEVENLABS_MODEL_ID == "eleven_v4"
+    assert settings.elevenlabs_output_format == DEFAULT_ELEVENLABS_OUTPUT_FORMAT
+    assert settings.elevenlabs_pause_sec == DEFAULT_ELEVENLABS_PAUSE_SEC
+    assert settings.elevenlabs_voice_map() == {}
+    assert settings.elevenlabs_voice_settings() == {}
     assert settings.secret_values() == ()
 
 
-def test_settings_reads_environment_overrides(
+def test_settings_reads_elevenlabs_overrides_and_hides_secret(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("LOG_LEVEL", "DEBUG")
-    monkeypatch.setenv("STUDY_DATA_DIR", "/tmp/custom-study-data")
     monkeypatch.setenv("ELEVENLABS_API_KEY", "el-test-secret-12345")
+    monkeypatch.setenv("ELEVENLABS_VOICE_SLOT_A", "voice-a")
+    monkeypatch.setenv("ELEVENLABS_VOICE_SLOT_B", "voice-b")
+    monkeypatch.setenv("ELEVENLABS_VOICE_SLOT_C", "voice-c")
+    monkeypatch.setenv("ELEVENLABS_VOICE_SLOT_D", "voice-d")
+    monkeypatch.setenv("ELEVENLABS_DEFAULT_VOICE_ID", "voice-default")
+    monkeypatch.setenv("ELEVENLABS_MODEL_ID", "eleven_turbo_v2_5")
+    monkeypatch.setenv("ELEVENLABS_OUTPUT_FORMAT", "mp3_22050_32")
+    monkeypatch.setenv("ELEVENLABS_PAUSE_SEC", "0.6")
+    monkeypatch.setenv("ELEVENLABS_STABILITY", "0.45")
+    monkeypatch.setenv("ELEVENLABS_SIMILARITY_BOOST", "0.8")
+    monkeypatch.setenv("ELEVENLABS_STYLE", "0.1")
+    monkeypatch.setenv("ELEVENLABS_SPEED", "0.95")
 
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
 
     assert settings.app_env == "production"
     assert settings.is_development is False
     assert settings.log_level == "DEBUG"
-    assert settings.study_data_dir == Path("/tmp/custom-study-data")
+    assert settings.is_audio_configured is True
     assert settings.elevenlabs_api_key is not None
     assert settings.elevenlabs_api_key.get_secret_value() == "el-test-secret-12345"
     assert settings.secret_values() == ("el-test-secret-12345",)
     assert "el-test-secret-12345" not in repr(settings)
     assert "el-test-secret-12345" not in str(settings)
+    assert settings.elevenlabs_voice_map() == {
+        "voice_slot_a": "voice-a",
+        "voice_slot_b": "voice-b",
+        "voice_slot_c": "voice-c",
+        "voice_slot_d": "voice-d",
+    }
+    assert settings.elevenlabs_default_voice_id == "voice-default"
+    assert settings.elevenlabs_model_id == "eleven_turbo_v2_5"
+    assert settings.elevenlabs_output_format == "mp3_22050_32"
+    assert settings.elevenlabs_pause_sec == 0.6
+    assert settings.elevenlabs_voice_settings() == {
+        "stability": 0.45,
+        "similarity_boost": 0.8,
+        "style": 0.1,
+        "speed": 0.95,
+    }
 
 
-def test_settings_treats_blank_elevenlabs_key_as_unset(
+def test_settings_treats_blank_optional_values_as_unset(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("ELEVENLABS_API_KEY", "   ")
+    monkeypatch.setenv("ELEVENLABS_VOICE_SLOT_A", "   ")
+    monkeypatch.setenv("ELEVENLABS_STABILITY", "   ")
+    monkeypatch.setenv("ELEVENLABS_MODEL_ID", "   ")
+    monkeypatch.setenv("ELEVENLABS_OUTPUT_FORMAT", "   ")
 
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
 
     assert settings.elevenlabs_api_key is None
+    assert settings.is_audio_configured is False
+    assert settings.elevenlabs_voice_slot_a is None
+    assert settings.elevenlabs_stability is None
+    assert settings.elevenlabs_model_id == DEFAULT_ELEVENLABS_MODEL_ID
+    assert settings.elevenlabs_output_format == DEFAULT_ELEVENLABS_OUTPUT_FORMAT
     assert settings.secret_values() == ()
 
 
@@ -82,7 +135,7 @@ def test_settings_loads_from_env_file(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    for key in ("APP_ENV", "LOG_LEVEL", "STUDY_DATA_DIR", "ELEVENLABS_API_KEY"):
+    for key in _settings_env_keys():
         monkeypatch.delenv(key, raising=False)
 
     env_file = tmp_path / ".env"
@@ -91,8 +144,9 @@ def test_settings_loads_from_env_file(
             [
                 "APP_ENV=staging",
                 "LOG_LEVEL=WARNING",
-                f"STUDY_DATA_DIR={tmp_path / 'data'}",
                 "ELEVENLABS_API_KEY=",
+                "ELEVENLABS_VOICE_SLOT_A=slot-a-id",
+                "ELEVENLABS_PAUSE_SEC=0.35",
             ]
         ),
         encoding="utf-8",
@@ -102,8 +156,9 @@ def test_settings_loads_from_env_file(
 
     assert settings.app_env == "staging"
     assert settings.log_level == "WARNING"
-    assert settings.study_data_dir == tmp_path / "data"
     assert settings.elevenlabs_api_key is None
+    assert settings.elevenlabs_voice_slot_a == "slot-a-id"
+    assert settings.elevenlabs_pause_sec == 0.35
 
 
 def test_env_example_has_exact_key_parity_with_settings() -> None:

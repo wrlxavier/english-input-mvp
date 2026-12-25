@@ -1,17 +1,19 @@
 # Milestones
 
-Concrete, checkable exit criteria for delivering `english-input-mvp` `v0.1.0`
-without drifting beyond [docs/SCOPE.md](docs/SCOPE.md).
+Concrete, checkable exit criteria for `english-input-mvp`, including the **M5**
+pivot to a stateless material generator (`v0.2.0`) aligned with
+[docs/SCOPE.md](docs/SCOPE.md).
 
 ## Status Overview
 
 | Milestone | Title | Status | Focus |
 | --- | --- | --- | --- |
-| M0 | Foundations | In Progress | Repo skeleton, quality gate, settings, scope guardrails, CI |
-| M1 | Domain, application and flat-file storage | Done | Pure domain models, ports/use cases, `study_data/` adapters |
-| M2 | Ingestion API and decoupled audio CLI | Done | FastAPI REST routes, exports, data contract, ElevenLabs CLI |
-| M3 | Active study web UI | Done | Zero-build Jinja2 UI for 5-step shadowing, cloze, and free recall |
-| M4 | Polish, real-use validation and v0.1.0 | In Progress | Prompt templates, architecture docs, 7-day study validation |
+| M0 | Foundations | Done | Repo skeleton, quality gate, settings, scope guardrails, CI |
+| M1 | Domain, application and flat-file storage | Superseded by M5 | Original `study_data/` architecture (replaced in M5) |
+| M2 | Ingestion API and decoupled audio CLI | Superseded by M5 | Session CRUD, exports, standalone audio CLI (replaced in M5) |
+| M3 | Active study web UI | Superseded by M5 | In-browser shadowing/recall workspace (replaced in M5) |
+| M4 | Polish, real-use validation and v0.1.0 | Superseded by M5 | Original v0.1.0 prompts/docs (pivoted before tagging) |
+| M5 | Pivot to Stateless Material Generator (Prompt Builder + Audio & PDF ZIP) | In Progress | Stateless prompt builder + JSON-to-ZIP (`audio.mp3` + 2 PDFs) |
 
 ## M0 — Foundations
 
@@ -20,63 +22,40 @@ Clean Architecture layout without database, Alembic, Redis, or Nginx overhead.
 
 **Exit criteria:**
 
-- [ ] `make check` (lint, format-check, typecheck, unit tests) passes locally and in CI. *(Passes locally; CI workflow pending M0-05.)*
+- [x] `make check` (lint, format-check, typecheck, unit tests) passes locally and in CI.
 - [x] Import-boundary test enforces that `domain` and `application` import no FastAPI, Pydantic, Starlette, or HTTP client symbols (`tests/unit/test_import_boundaries.py`).
-- [x] `docs/SCOPE.md` and `AGENTS.md` document the three hard constraints: no LLM API inside the app, no built-in SRS/Anki scheduler, flat-file storage only.
-- [x] `MILESTONES.md` exists with checkable exit criteria for M0–M4.
+- [x] `docs/SCOPE.md` and `AGENTS.md` document the hard architectural constraints.
+- [x] `MILESTONES.md` exists with checkable exit criteria.
 
-## M1 — Domain, application and flat-file storage
+## M1–M4 — Original Study-Execution MVP (Superseded by M5)
 
-Build the core domain models, use cases, and filesystem persistence before
-writing any HTTP route or HTML template.
+Milestones M1–M4 delivered a local-first active-study web app with
+`study_data/` flat-file storage, Anki TSV export, and a 5-step shadowing UI.
+After initial use, the project pivoted in M5 to a simpler, stateless workflow:
+configure a prompt, generate JSON externally, download `audio.mp3` plus two
+print-/tablet-friendly PDF worksheets in a `.zip`, and study offline.
 
-**Exit criteria:**
+## M5 — Pivot to Stateless Material Generator (Prompt Builder + Audio & PDF ZIP)
 
-- [x] Pure Python domain models (`StudySession`, `DialogueTurn`, `AnkiCandidate`, `ProgressEntry`, `RecallNote`) implemented with unit tests on every invariant.
-- [x] Application ports and use cases (`ImportSessionUseCase`, `GetSessionUseCase`, `ListSessionsUseCase`, `SaveRecallNoteUseCase`, `LogProgressUseCase`, `ExportDataUseCase`) tested with in-memory fakes.
-- [x] Filesystem adapters persist sessions under `study_data/sessions/<session_id>/` and append safely to `study_data/progress.csv`, verified by integration tests using temporary directories.
-- [x] Zero database dependencies introduced.
-
-## M2 — Ingestion API and decoupled audio CLI
-
-Expose the FastAPI HTTP surface for managing sessions, uploading optional audio,
-logging progress, and exporting data — plus a standalone CLI script under
-`scripts/` for optional ElevenLabs synthesis.
+Refactor `english-input-mvp` into a stateless support tool focused exclusively on
+prompt generation and packaging synthesized audio + PDF worksheets into a `.zip`.
 
 **Exit criteria:**
 
-- [x] Endpoints working and covered by integration tests: `GET /health`, `POST /api/v1/sessions`, `GET /api/v1/sessions`, `GET /api/v1/sessions/{id}`, `GET /api/v1/sessions/{id}/audio`, `POST /api/v1/sessions/{id}/recall`, `POST /api/v1/sessions/{id}/log`, and `GET /api/v1/export/progress.csv`, `GET /api/v1/export/sessions/{id}/anki.tsv`, `GET /api/v1/export/sessions/{id}/bundle.zip`.
-- [x] `POST /api/v1/sessions` cleanly strips Markdown code fences (```` ```json ````) from pasted chatbot outputs and returns human-readable validation errors.
-- [x] `scripts/generate_audio.py` generates per-turn cached MP3s and concatenates them into a single `audio.mp3` (with unit tests using a mocked HTTP client).
-- [x] `docs/CONTRACT.md` documents the exact JSON session schema and `progress.csv` columns.
+- [x] No session data, progress logs, or notes are persisted to disk (`study_data/` and storage repositories removed).
+- [x] All Anki-related code, prompts, tests, and documentation are completely removed.
+- [x] Web UI is streamlined into a direct, frictionless workflow: **Configure & copy Prompt** -> **Paste AI JSON** -> **Download `.zip`**.
+- [x] The generated `.zip` bundle contains `audio.mp3`, `01_dictation_cloze.pdf`, `02_full_text_slash_reading.pdf`, and preserved intermediate assets under `artifacts/` (`prompt_options.json`, `prompt.txt`, `material.json`, and `audio_parts/turn_XX.mp3`).
+- [ ] `make check` (Ruff, mypy strict, unit tests + import-boundary tests) and `make test-integration` pass locally and in CI. *(Passing locally; CI confirmation pending push/PR.)*
+- [x] Documentation (`README.md`, `docs/SCOPE.md`, `docs/CONTRACT.md`, `docs/ARCHITECTURE.md`, `AGENTS.md`, `MILESTONES.md`) is updated to reflect the new stateless architecture.
+- [ ] Manual end-to-end validation with an external chatbot and live ElevenLabs audio synthesis completed before tagging `v0.2.0`. *(Manual human validation and release tag pending.)*
 
-## M3 — Active study web UI
+### M5 Issues
 
-Build the minimal, distraction-free web interface served directly by FastAPI
-(Jinja2 + vanilla CSS/JS or HTMX, no Node build step).
-
-**Exit criteria:**
-
-- [x] Session list + "Import New Material" form (paste JSON + optional audio file) works end to end in the browser.
-- [x] Listening workspace supports all 5 shadowing stages (diagnostic/dictation cloze, slash reading, mumbling, parallel reading, pure shadowing) with automatic text hide/show rules.
-- [x] Audio player supports keyboard shortcuts: play/pause (`Space`), rewind 3s (`ArrowLeft`), forward 3s (`ArrowRight`), and playback speed (`0.75x`–`1.25x`).
-- [x] Active Reading workspace displays the `noticing` banner and hides/blurs the original text while writing closed-book `free recall`.
-- [x] End-of-session form appends shadowing %, listening gaps, and error notes to `progress.csv`, and export buttons download `progress.csv`, Anki TSV, or session ZIP.
-
-## M4 — Polish, real-use validation and v0.1.0
-
-Close the MVP loop with external LLM prompt templates, concise documentation,
-optional single-container local run support, and real daily study validation.
-
-**Exit criteria:**
-
-- [ ] `prompts/weekly_session.md` and `prompts/anki_cards.md` committed and tested against `POST /api/v1/sessions` with real chatbot outputs. *(Templates committed and embedded JSON examples verified via integration test; manual test with an external chatbot still pending.)*
-- [x] `README.md` quickstart verified from a clean clone (`make install && make run`).
-- [x] `docs/ARCHITECTURE.md` documents the Clean Architecture layers and flat-file storage layout. *(Minimal `Dockerfile` and `compose.yaml` also added as an optional local run path.)*
-- [ ] At least 5 real study sessions completed and logged in `progress.csv`, with friction points recorded before tagging `v0.1.0`. *(Manual human validation pending.)*
-- [ ] CI green on `main`; `v0.1.0` tagged. *(Pending PR promotion and release tag.)*
-
-## Out-of-Milestone Backlog
-
-See [docs/SCOPE.md](docs/SCOPE.md#deferred-v2-backlog) for v2 items deferred
-until after 30 days of real daily use (`BACKLOG-01`, `BACKLOG-02`).
+- [x] `[M5-01]` Update scope guardrails, JSON contract, and remove Anki artifacts
+- [x] `[M5-02]` Simplify Domain and Application layers for stateless architecture
+- [x] `[M5-03]` Migrate ElevenLabs audio synthesis into an infrastructure adapter
+- [x] `[M5-04]` Implement PDF renderers (Cloze & Slash Reading) and in-memory ZIP packager
+- [x] `[M5-05]` Refactor FastAPI routes for stateless material generation and ZIP download
+- [x] `[M5-06]` Rebuild Web UI: Configurable Prompt Builder + ZIP Material Generator
+- [x] `[M5-07]` Final cleanup, Docker/README/Architecture updates, and `v0.2.0` release preparation *(code & docs complete; manual E2E check, CI run, and git tag pending)*

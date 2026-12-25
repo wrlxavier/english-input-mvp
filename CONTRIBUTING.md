@@ -93,8 +93,8 @@ make pre-commit
 ### Continuous Integration
 
 GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs the
-same quality gate (`lint`, `format-check`, `typecheck`, and `test`) with `uv`
-dependency caching on:
+same quality gate (`lint`, `format-check`, `typecheck`, `test`, and
+`test-integration`) with `uv` dependency caching on:
 
 - All pull requests
 - Pushes to `dev`, `staging`, and `main`
@@ -102,13 +102,14 @@ dependency caching on:
 
 ## Pull Request Checklist
 
-- Changes stay within the active milestone and respect the three hard
-  constraints in [docs/SCOPE.md](docs/SCOPE.md) (no in-app LLM API, no built-in
-  SRS scheduler, flat-file storage only).
+- Changes stay within the active milestone and respect the four hard
+  constraints in [docs/SCOPE.md](docs/SCOPE.md) (no in-app LLM API, stateless
+  execution with no database or local session storage, no Anki integration, and
+  no study-execution UI).
 - Clean Architecture import boundaries are preserved
   (`tests/unit/test_import_boundaries.py`).
 - `.env.example` stays in exact key parity with `Settings` when configuration
   changes.
 - No local-only files are committed (`study_data/`, `.env`, audio files such as
   `*.mp3`/`*.wav`/`*.m4a`, or files under `tmp/`).
-- `make check` passes (plus `make test-integration` when applicable).
+- `make check` and `make test-integration` pass.

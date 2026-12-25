@@ -1,70 +1,69 @@
 # Scope Guardrails
 
-`english-input-mvp` is a local-first, single-user FastAPI MVP designed to run an
-evidence-based active English study workflow (5-step shadowing, dictation cloze,
-slash reading, noticing, and closed-book free recall).
+`english-input-mvp` is a local-first, single-user, **stateless** FastAPI tool
+that supports active English study by:
+
+1. Generating configurable prompts for external AI chatbots (monologues or
+   dialogues, speaker count, turn count, target level, noticing focus, and extra
+   instructions).
+2. Converting pasted study-material JSON into a downloadable offline `.zip`
+   bundle containing synthesized audio (`audio.mp3`) and two print-/tablet-ready
+   PDF worksheets (`01_dictation_cloze.pdf` and `02_full_text_slash_reading.pdf`).
 
 This document defines hard boundaries for both human contributors and coding
-agents so the MVP stays small, portable, and focused on daily study execution.
+agents so the app stays small, portable, and focused on material generation.
 
-## Non-Negotiable MVP Boundaries
+## Non-Negotiable Boundaries
 
-These three constraints are locked for v1. Do not violate them without an
-explicit human decision updating this document first.
+These four constraints are locked. Do not violate them without an explicit
+human decision updating this document first.
 
 ### 1. No LLM API integration inside the app
 
 - Study materials are generated outside the app using external chat interfaces
-  (e.g., Gemini, Claude, ChatGPT) and prompt templates stored under `prompts/`.
+  (e.g., Gemini, Claude, ChatGPT) and the prompt template at
+  `prompts/study_material.md`.
 - The FastAPI server must **never** install LLM SDKs, call LLM APIs, or require
   LLM API keys.
-- Users paste generated JSON (and optionally upload audio) into the app.
-- The standalone CLI script `scripts/generate_audio.py` (planned in M2) is the
-  only component allowed to call an external synthesis API (ElevenLabs TTS), and
-  it must remain decoupled from the FastAPI runtime. `ELEVENLABS_API_KEY` is
-  optional and never required to start or use the server.
+- The only external API integration allowed is **ElevenLabs TTS** inside the
+  audio infrastructure adapter (`app/src/infrastructure/audio/`), which is
+  optional: `ELEVENLABS_API_KEY` is never required to boot the server or use
+  the Prompt Builder.
 
-### 2. No built-in SRS / Anki scheduler
+### 2. Stateless — no database and no local session storage
 
-- Do **not** implement spaced-repetition scheduling algorithms (e.g., SM-2,
-  FSRS), review queues, due-date tracking, card grading states, or deck
-  databases.
-- Instead, the app exports tab-separated cloze cards (`anki.tsv`) ready for
-  direct import into Anki.
-
-### 3. Flat-file storage (`study_data/`) only
-
-- All persistent data lives as open, human-readable files under `STUDY_DATA_DIR`
-  (default: `./study_data/`):
-  - `study_data/sessions/<session_id>/content.json`
-  - `study_data/sessions/<session_id>/notes.md`
-  - `study_data/sessions/<session_id>/audio.<ext>` (optional)
-  - `study_data/progress.csv`
 - Do **not** introduce PostgreSQL, SQLite, SQLAlchemy, Alembic, Redis, or any
   other database/cache server.
-- Repository ports in `app/src/application/` keep the design extensible if
-  another storage backend is ever warranted after real-world use.
+- Do **not** persist sessions, notes, progress logs, or user history to disk
+  (`study_data/`, `progress.csv`, `notes.md`, and storage repositories were
+  removed in M5).
+- Bundle generation operates in memory (using auto-cleaned temporary directories
+  only when invoking `ffmpeg` to concatenate turn audio).
 
-## Additional v1 Exclusions
+### 3. No Anki integration
 
-To keep setup fast and complexity low, v1 also intentionally excludes:
+- Flashcard creation and spaced-repetition management are 100% external.
+- Do **not** add Anki entities, prompts, TSV/CSV exporters, review queues, SRS
+  scheduling algorithms (SM-2, FSRS), routes, or UI elements.
+
+### 4. No study-execution UI
+
+- Do **not** reintroduce `/study/{session_id}`, an in-browser audio player with
+  keyboard shortcuts, 5-step shadowing tabs, interactive cloze diffing,
+  closed-book free recall forms, or contextual study guide dialogs.
+- Study execution happens offline on printed paper or a tablet using the
+  downloaded `.zip` bundle.
+
+## Additional Exclusions
+
+To keep setup fast and complexity low, the app also intentionally excludes:
 
 - **Authentication and multi-user support** — no login flows, JWT, OAuth, RBAC,
   or tenant isolation.
 - **Frontend build pipelines** — no Node.js, npm, React, Vue, or bundler step;
-  the web UI uses FastAPI + Jinja2 templates with vanilla CSS/JS or HTMX.
+  the web UI uses FastAPI + Jinja2 templates with vanilla CSS/JS.
 - **Production proxy/infra stack** — no Nginx, Kubernetes, or multi-service
   orchestration.
-
-## Deferred v2 Backlog
-
-These ideas are intentionally deferred until after at least 30 days of real
-daily study with v1:
-
-- **[BACKLOG-01]** Browser microphone self-recording for Shadowing Ladder
-  comparison against reference audio.
-- **[BACKLOG-02]** Turn-level audio timestamp jumping in the UI using optional
-  `start_sec` / `end_sec` metadata emitted by `scripts/generate_audio.py`.
 
 ## Changing Scope
 
